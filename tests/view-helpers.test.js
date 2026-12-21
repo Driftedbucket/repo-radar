@@ -100,6 +100,19 @@ test('no band reaches a ring line, so the ring names stay clear', () => {
   }
 });
 
+test('folders in a row start from ~ or from the swept folder', () => {
+  const home = 'C:\\Users\\awike';
+  assert.equal(view.shortPlace('C:\\Users\\awike\\OneDrive\\Documents\\tushinga', { home }), '~\\OneDrive\\Documents\\tushinga');
+  assert.equal(view.shortPlace('c:\\users\\AWIKE\\code\\x', { home }), '~\\code\\x', 'Windows paths ignore case');
+  assert.equal(view.shortPlace('D:\\work\\clients\\acme', { home, roots: ['D:\\work', 'D:\\work\\clients\\'] }), 'clients\\acme');
+  assert.equal(view.shortPlace('/home/ana/src/app', { home: '/home/ana' }), '~/src/app');
+  assert.equal(view.shortPlace('/home/anabel/app', { home: '/home/ana' }), '/home/anabel/app', 'a longer name is not inside');
+  assert.equal(view.shortPlace('/srv/git/app', { home: '/home/ana', roots: ['/srv'] }), 'srv/git/app');
+  assert.equal(view.shortPlace('/opt/app', { home: '/home/ana', roots: ['/srv'] }), '/opt/app');
+  assert.equal(view.shortPlace('~/code/demo', { home: '/home/ana' }), '~/code/demo');
+  assert.equal(view.shortPlace('', {}), '');
+});
+
 test('urgent states sit nearer the centre than calm ones', () => {
   const mid = (s) => (view.BANDS[s][0] + view.BANDS[s][1]) / 2;
   assert.ok(mid('conflicted') < mid('uncommitted'));

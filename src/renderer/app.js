@@ -86,7 +86,7 @@
     const query = search.value;
     const narrowed = filter !== 'all' || query.trim() !== '';
     const visible = new Set(state.repos.filter((r) => view.inFilter(r, filter) && view.matches(r, query)).map((r) => r.id));
-    list.render(state.repos, visible, narrowed);
+    list.render(state.repos, visible, narrowed, { home: state.home, roots: (state.settings && state.settings.roots) || [] });
     scope.sync(state.repos, visible);
     renderChips(view.filterCounts(state.repos.filter((r) => view.matches(r, query))));
 

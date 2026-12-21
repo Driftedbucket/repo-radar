@@ -209,6 +209,30 @@
       .some((t) => t && t.toLowerCase().replace(/\\/g, '/').includes(q));
   }
 
+  // A repo's folder, short enough for a list row: inside your home folder it starts with ~,
+  // inside a swept folder it starts with that folder's name. The start is kept; the end is the
+  // repo's own name, already on the line above.
+  function shortPlace(root, { home = '', roots = [] } = {}) {
+    if (!root) return '';
+    const windows = /^[a-z]:[\\/]|\\/i.test(root);
+    const norm = (p) => { const t = p.replace(/[\\/]+$/, '').replace(/\\/g, '/'); return windows ? t.toLowerCase() : t; };
+    const sep = root.includes('\\') ? '\\' : '/';
+    const inside = (base) => {
+      if (!base) return null;
+      const b = norm(base);
+      const p = norm(root);
+      return p.startsWith(`${b}/`) ? root.slice(base.replace(/[\\/]+$/, '').length + 1) : null;
+    };
+    const fromHome = inside(home);
+    if (fromHome !== null) return `~${sep}${fromHome}`;
+    const base = [...roots].sort((a, b) => b.length - a.length).find((r) => inside(r) !== null);
+    if (base) {
+      const name = base.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || base;
+      return `${name}${sep}${inside(base)}`;
+    }
+    return root;
+  }
+
   const NEEDS_YOU = ['error', 'conflicted', 'uncommitted', 'unpushed', 'behind'];
 
   // The masthead line: what needs you, what is fine, and how fresh the picture is.
@@ -302,7 +326,7 @@
       actions: ['addRoot', 'rescan'] };
   }
 
-  const api = { DAY, STATES, NEEDS_YOU, summaryLine, nearest, newProblems, emptyState, fileStatus, staleText, trackText, canPush, cleanError,
+  const api = { DAY, STATES, NEEDS_YOU, summaryLine, shortPlace, nearest, newProblems, emptyState, fileStatus, staleText, trackText, canPush, cleanError,
 
  STATE_TITLES, BANDS, RINGS, FILTERS, plural, age, wholeDays, summarise, hash, weight, placeBlip, spreadBlips, glow, reason,
     inFilter, filterCounts, matches };

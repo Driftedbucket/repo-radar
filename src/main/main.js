@@ -33,7 +33,7 @@ function send(channel, data) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, data);
 }
 
-const state = () => ({ ...monitor.latest(), demo: DEMO, platform: process.platform });
+const state = () => ({ ...monitor.latest(), demo: DEMO, platform: process.platform, home: os.homedir() });
 
 // The scanner is Core's. Missing modules mean a broken build, and saying so beats an empty list.
 function loadCore() {
