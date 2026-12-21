@@ -14,6 +14,8 @@ const APP_ID = 'com.reporadar.app'; // must match build.appId
 const DEMO = process.argv.includes('--demo');
 const SHOT = process.argv.find((a) => a.startsWith('--screenshot='));
 const VISIBLE_MS = 60_000;
+const TRAY_MS = 5 * 60_000;
+const FOCUS_MS = 30_000; // coming back to the window rescans, unless it just did
 const NETWORK_TIMEOUT_MS = 120_000; // fetch and push may wait on a credential prompt
 
 let win = null;
@@ -179,9 +181,23 @@ function createWindow() {
   win.loadFile(path.join(ROOT, 'src', 'renderer', 'index.html')).catch((err) => console.error('repo-radar: window did not load:', err.message));
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (event) => event.preventDefault());
-  // Closing frees the window and its renderer. The tray icon stays, and scanning goes on.
+  const looking = () => monitor.setInterval(VISIBLE_MS);
+  const away = () => monitor.setInterval(TRAY_MS);
+  win.on('show', looking);
+  win.on('restore', looking);
+  win.on('focus', () => {
+    looking();
+    monitor.wake(FOCUS_MS);
+  });
+  win.on('hide', away);
+  win.on('minimize', away);
+  // Closing frees the window and its renderer. The tray icon stays, and scans slow down.
   win.on('close', () => { placement = win.getNormalBounds(); });
-  win.on('closed', () => { win = null; });
+  win.on('closed', () => {
+    win = null;
+    if (!quitting) away();
+  });
+  looking();
 
   if (SHOT) scheduleScreenshot(path.resolve(SHOT.slice('--screenshot='.length)));
 }
