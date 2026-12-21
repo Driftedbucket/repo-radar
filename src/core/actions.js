@@ -30,6 +30,12 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 function createActions({ find, refresh, git }) {
   const busy = new Set();
 
+  // As in the contract: origin/HEAD, else main and master.
+  async function defaultBranches(root) {
+    const head = await git.run(root, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD']).then((o) => o.trim(), () => '');
+    return head ? [head.replace(/^origin\//, '')] : ['main', 'master'];
+  }
+
   async function guarded(id, work) {
     const repo = find(id);
     if (!repo) return fail('That repo is no longer in the list.');
@@ -61,9 +67,31 @@ function createActions({ find, refresh, git }) {
       const config = (key) => git.run(now.root, ['config', '--get', key]).then((out) => out.trim(), () => '');
       const remote = await config(`branch.${now.branch}.remote`);
       const merge = await config(`branch.${now.branch}.merge`);
-      if (!remote || !merge.startsWith('refs/heads/')) return fail(`${now.branch} has no upstream on a remote to push to.`);
+      if (!remote || remote === '.' || !merge.startsWith('refs/heads/')) return fail(`${now.branch} has no upstream on a remote to push to.`);
       await git.run(now.root, ['push', remote, `refs/heads/${now.branch}:${merge}`]);
       return ok(`Pushed ${plural(now.ahead, 'commit')} from ${now.branch} to ${now.upstream}.`);
+    }),
+
+    // git branch -d, never -D: git itself then refuses a branch whose commits are nowhere else.
+    // The branch must be stale in the report the user saw and still stale now.
+    deleteBranch: (id, name) => guarded(id, async (seen) => {
+      const listed = (seen.branches || []).find((b) => b.name === name);
+      if (!listed || !listed.stale) return fail(`${name} is not a stale branch of ${seen.name}.`);
+      const now = await refresh(id);
+      const branch = now && (now.branches || []).find((b) => b.name === name);
+      if (!branch) return ok(`${name} is already gone.`);
+      if (branch.current || now.branch === name) return fail(`${name} is checked out. Switch to another branch first.`);
+      if (!branch.stale) return fail(`${name} is not stale any more.`);
+      if ((await defaultBranches(now.root)).includes(name)) return fail(`${name} is the default branch.`);
+      try {
+        await git.run(now.root, ['branch', '-d', name]);
+      } catch (err) {
+        if (/not fully merged/.test(gitError(err))) {
+          return fail(`${name} has commits that are not merged, so git kept it. Use git branch -D yourself if you are sure.`);
+        }
+        throw err;
+      }
+      return ok(`Deleted ${name}.`);
     }),
   };
 }

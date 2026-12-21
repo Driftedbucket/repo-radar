@@ -119,3 +119,53 @@ test('a rejected push says why', async () => {
   const { actions } = setup({ answers });
   assert.deepEqual(await actions.push('r1'), { ok: false, message: 'failed to push some refs to github.com/me/shop' });
 });
+
+test('refuses to push to a local upstream', async () => {
+  const { actions, world } = setup({ answers: { ...pushAnswers, 'config --get branch.main.remote': '.\n' } });
+  assert.equal((await actions.push('r1')).ok, false);
+  assert.ok(!world.calls.some((c) => c.startsWith('push')));
+});
+
+const withBranches = (...branches) => repo({ branches: [{ name: 'main', current: true, stale: false }, ...branches] });
+const stale = (name, extra = {}) => ({ name, current: false, stale: true, staleReason: 'merged', ...extra });
+const headIsMain = { 'symbolic-ref --quiet --short refs/remotes/origin/HEAD': 'origin/main\n' };
+
+test('deletes a stale branch with -d', async () => {
+  const seen = withBranches(stale('feat/old'));
+  const { actions, world } = setup({ seen, answers: headIsMain });
+  assert.deepEqual(await actions.deleteBranch('r1', 'feat/old'), { ok: true, message: 'Deleted feat/old.' });
+  assert.equal(world.calls.at(-1), 'branch -d feat/old');
+  assert.ok(!world.calls.some((c) => c.includes('-D')));
+});
+
+test('refuses a branch the user was not shown as stale', async () => {
+  const seen = withBranches({ name: 'feat/live', current: false, stale: false });
+  const { actions, world } = setup({ seen });
+  for (const name of ['feat/live', 'nope', '-D', '--force']) {
+    assert.equal((await actions.deleteBranch('r1', name)).ok, false);
+  }
+  assert.deepEqual(world.calls, []);
+});
+
+test('refuses the current branch and the default branch', async () => {
+  const { actions: a1, world: w1 } = setup({ seen: withBranches(stale('feat/x')), fresh: repo({ branch: 'feat/x', branches: [stale('feat/x', { current: true })] }) });
+  assert.match((await a1.deleteBranch('r1', 'feat/x')).message, /checked out/);
+  assert.deepEqual(w1.calls, []);
+  const { actions: a2, world: w2 } = setup({ seen: withBranches(stale('trunk')), answers: { 'symbolic-ref --quiet --short refs/remotes/origin/HEAD': 'origin/trunk\n' } });
+  assert.match((await a2.deleteBranch('r1', 'trunk')).message, /default branch/);
+  assert.ok(!w2.calls.some((c) => c.startsWith('branch')));
+});
+
+test('refuses a branch that is no longer stale', async () => {
+  const { actions, world } = setup({ seen: withBranches(stale('feat/x')), fresh: withBranches({ name: 'feat/x', current: false, stale: false }) });
+  assert.match((await actions.deleteBranch('r1', 'feat/x')).message, /not stale any more/);
+  assert.ok(!world.calls.some((c) => c.startsWith('branch')));
+});
+
+test('explains when git keeps an unmerged branch', async () => {
+  const err = Object.assign(new Error('x'), { stderr: "error: the branch 'spike' is not fully merged.\nhint: If you are sure you want to delete it, run 'git branch -D spike'\n" });
+  const { actions } = setup({ seen: withBranches(stale('spike', { staleReason: 'old' })), answers: { ...headIsMain, 'branch -d spike': err } });
+  const result = await actions.deleteBranch('r1', 'spike');
+  assert.equal(result.ok, false);
+  assert.match(result.message, /not merged, so git kept it/);
+});
