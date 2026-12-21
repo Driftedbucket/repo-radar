@@ -131,8 +131,10 @@
   });
 
   function update(next) {
+    const before = state && state.repos;
     state = next;
     render();
+    scope.ping(view.newProblems(before, state.repos));
   }
 
   // "scanned 2 min ago" has to keep counting while nothing else changes.

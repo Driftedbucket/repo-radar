@@ -176,3 +176,11 @@ test('the pointer picks the nearest blip within reach', () => {
   assert.equal(view.nearest(points, 50, 50, 8), null);
   assert.equal(view.nearest([], 0, 0, 8), null);
 });
+
+test('only fresh trouble pings', () => {
+  const a = [{ id: 'x', state: 'clean' }, { id: 'y', state: 'uncommitted' }, { id: 'z', state: 'unpushed' }];
+  assert.deepEqual(view.newProblems(null, a), []);
+  const b = [{ id: 'x', state: 'uncommitted' }, { id: 'y', state: 'unpushed' }, { id: 'z', state: 'conflicted' }, { id: 'n', state: 'unpushed' }, { id: 'm', state: 'stale' }];
+  assert.deepEqual(view.newProblems(a, b), ['x', 'z', 'n']);
+  assert.deepEqual(view.newProblems(b, b), []);
+});

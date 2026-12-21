@@ -217,7 +217,19 @@
     return best;
   }
 
-  const api = { DAY, STATES, NEEDS_YOU, summaryLine, nearest, fileStatus, staleText, trackText, canPush, cleanError,
+  // Repos that started needing you since the last picture: new ones in trouble, and ones whose
+  // state got more pressing. Nothing pings on the first picture, or when things calm down.
+  function newProblems(before, after) {
+    if (!before) return [];
+    const was = new Map(before.map((r) => [r.id, STATES.indexOf(r.state)]));
+    return after.filter((r) => {
+      if (!NEEDS_YOU.includes(r.state)) return false;
+      const old = was.get(r.id);
+      return old === undefined || STATES.indexOf(r.state) < old;
+    }).map((r) => r.id);
+  }
+
+  const api = { DAY, STATES, NEEDS_YOU, summaryLine, nearest, newProblems, fileStatus, staleText, trackText, canPush, cleanError,
 
  STATE_TITLES, BANDS, FILTERS, plural, age, wholeDays, summarise, hash, weight, placeBlip, glow, reason,
     inFilter, filterCounts, matches };

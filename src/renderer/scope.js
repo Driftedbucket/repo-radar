@@ -50,6 +50,7 @@
     let colours = {};
     let blips = [];
     let hailed = null;
+    let pings = []; // { id, at }
     let pointed = null;
     let sweep = 0;
     let frame = 0;
@@ -152,6 +153,7 @@
         blip.x = x;
         blip.y = y;
         if (blip.id === hailed) ring(x, y, s * 3.2, colours[blip.state]);
+        drawPing(blip, x, y, s);
         const lit = glow(blip.angle, sweep, blip.state === 'clean' ? 0.35 : 0.5) * (blip.shown ? 1 : 0.18);
         if (lit > 0.7) halo(x, y, s * 4.5, colours[blip.state], (lit - 0.7) / 0.3);
         ctx.globalAlpha = lit;
@@ -159,6 +161,21 @@
         mark(ctx, blip.state, x, y, s);
         ctx.globalAlpha = 1;
       }
+    }
+
+    // Two rings spread out from a repo that just started needing you.
+    const PING_MS = 2400;
+    function drawPing(blip, x, y, s) {
+      const ping = pings.find((p) => p.id === blip.id);
+      if (!ping) return;
+      const t = (performance.now() - ping.at) / PING_MS;
+      for (const lag of [0, 0.3]) {
+        const k = t - lag;
+        if (k < 0 || k > 0.7) continue;
+        ctx.globalAlpha = 1 - k / 0.7;
+        ring(x, y, s * (1.5 + k * 14), colours[blip.state]);
+      }
+      ctx.globalAlpha = 1;
     }
 
     function ring(x, y, r, colour) {
@@ -203,6 +220,7 @@
 
     function tick(time) {
       frame = requestAnimationFrame(tick);
+      pings = pings.filter((p) => time - p.at < PING_MS);
       if (time - last < FRAME_MS) return;
       sweep = ((time % TURN_MS) / TURN_MS) * TAU;
       last = time;
@@ -260,6 +278,10 @@
     return {
       layout,
       sync,
+      ping(ids) {
+        const at = performance.now();
+        for (const id of ids) pings.push({ id, at });
+      },
       hail(id, on) {
         hailed = on ? id : hailed === id ? null : hailed;
         draw();
