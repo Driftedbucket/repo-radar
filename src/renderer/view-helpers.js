@@ -46,7 +46,46 @@
     return out;
   }
 
-  const api = { DAY, STATES, STATE_TITLES, plural, age, wholeDays, summarise };
+  // A steady number from a name, so a repo keeps its bearing on the scope between runs.
+  function hash(text) {
+    let h = 2166136261;
+    for (const c of String(text)) h = Math.imul(h ^ c.codePointAt(0), 16777619);
+    return (h ^ (h >>> 15)) >>> 0;
+  }
+
+  // How far from the centre each state lives, as a share of the scope's radius. The nearer the
+  // middle, the sooner it needs you. The scope draws its rings on the same edges.
+  const BANDS = {
+    error: [0.1, 0.24],
+    conflicted: [0.06, 0.2],
+    uncommitted: [0.18, 0.38],
+    unpushed: [0.44, 0.62],
+    behind: [0.46, 0.63],
+    stale: [0.69, 0.82],
+    clean: [0.88, 0.96],
+  };
+
+  // How much work is at risk, 0 to 1, used to pull a blip towards the inner edge of its band.
+  function weight(repo) {
+    const c = repo.changes || {};
+    if (repo.state === 'conflicted') return Math.min(1, (c.conflicted || 0) / 6);
+    if (repo.state === 'uncommitted') return Math.min(1, ((c.staged || 0) + (c.unstaged || 0) + (c.untracked || 0)) / 25);
+    if (repo.state === 'unpushed') return Math.min(1, (repo.unpushed || repo.ahead || 0) / 20);
+    if (repo.state === 'behind') return Math.min(1, (repo.behind || 0) / 20);
+    if (repo.state === 'stale') return Math.min(1, (repo.branches || []).filter((b) => b.stale).length / 8);
+    return 0;
+  }
+
+  // Bearing in radians clockwise from north, and distance from the centre from 0 to 1.
+  function placeBlip(repo) {
+    const h = hash(repo.id);
+    const [lo, hi] = BANDS[repo.state] || BANDS.clean;
+    const jitter = ((h >>> 12) % 1000) / 1000; // spreads blips of equal weight across the band
+    const r = hi - (hi - lo) * (0.65 * weight(repo) + 0.35 * jitter);
+    return { angle: ((h % 3600) / 3600) * Math.PI * 2, r };
+  }
+
+  const api = { DAY, STATES, STATE_TITLES, BANDS, plural, age, wholeDays, summarise, hash, weight, placeBlip };
   if (typeof module !== 'undefined') module.exports = api;
   else root.view = api;
 })(globalThis);

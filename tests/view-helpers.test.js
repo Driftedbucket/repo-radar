@@ -32,3 +32,35 @@ test('summarise counts every state, even ones nobody is in', () => {
   assert.equal(s.conflicted, 0);
   assert.deepEqual(Object.keys(s).slice(1), view.STATES);
 });
+
+const repo = (over = {}) => ({ id: 'a1b2c3d4e5f6', state: 'clean', ahead: 0, behind: 0, unpushed: 0,
+  changes: { staged: 0, unstaged: 0, untracked: 0, conflicted: 0, files: [] }, branches: [], ...over });
+
+test('a repo keeps its bearing between scans', () => {
+  const a = view.placeBlip(repo());
+  const b = view.placeBlip(repo({ state: 'uncommitted' }));
+  assert.equal(a.angle, b.angle);
+  assert.ok(a.angle >= 0 && a.angle < Math.PI * 2);
+  assert.notEqual(view.placeBlip(repo({ id: 'ffffeeee0000' })).angle, a.angle);
+});
+
+test('blips sit in their state\'s band, closer to the centre the more is at risk', () => {
+  for (const state of view.STATES) {
+    for (let i = 0; i < 40; i++) {
+      const { r } = view.placeBlip(repo({ id: `id${i}`, state, unpushed: i, behind: i }));
+      const [lo, hi] = view.BANDS[state];
+      assert.ok(r >= lo && r <= hi, `${state} ${r}`);
+    }
+  }
+  const few = view.placeBlip(repo({ state: 'uncommitted', changes: { staged: 0, unstaged: 1, untracked: 0, conflicted: 0 } }));
+  const many = view.placeBlip(repo({ state: 'uncommitted', changes: { staged: 9, unstaged: 30, untracked: 4, conflicted: 0 } }));
+  assert.ok(many.r < few.r);
+});
+
+test('urgent states sit nearer the centre than calm ones', () => {
+  const mid = (s) => (view.BANDS[s][0] + view.BANDS[s][1]) / 2;
+  assert.ok(mid('conflicted') < mid('uncommitted'));
+  assert.ok(mid('uncommitted') < mid('unpushed'));
+  assert.ok(mid('unpushed') < mid('stale'));
+  assert.ok(mid('stale') < mid('clean'));
+});

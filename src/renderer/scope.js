@@ -8,13 +8,45 @@
     { r: 1, label: 'clean' },
   ];
 
+  const { placeBlip } = window.view;
+
+  // Colour is never the only clue: every state has its own mark too.
+  function mark(g, state, x, y, s) {
+    g.beginPath();
+    switch (state) {
+      case 'conflicted': // a diamond
+        g.moveTo(x, y - s * 1.35); g.lineTo(x + s * 1.35, y); g.lineTo(x, y + s * 1.35); g.lineTo(x - s * 1.35, y); g.closePath();
+        return g.fill();
+      case 'error': // a cross
+        g.moveTo(x - s, y - s); g.lineTo(x + s, y + s); g.moveTo(x + s, y - s); g.lineTo(x - s, y + s);
+        g.lineWidth = s * 0.7;
+        return g.stroke();
+      case 'uncommitted': // a full dot
+        g.arc(x, y, s, 0, TAU);
+        return g.fill();
+      case 'unpushed': // a triangle pointing up, the way the commits need to go
+        g.moveTo(x, y - s * 1.25); g.lineTo(x + s * 1.15, y + s * 0.85); g.lineTo(x - s * 1.15, y + s * 0.85); g.closePath();
+        return g.fill();
+      case 'behind': // and down
+        g.moveTo(x, y + s * 1.25); g.lineTo(x + s * 1.15, y - s * 0.85); g.lineTo(x - s * 1.15, y - s * 0.85); g.closePath();
+        return g.fill();
+      case 'stale': // an empty square
+        g.rect(x - s * 0.85, y - s * 0.85, s * 1.7, s * 1.7);
+        g.lineWidth = Math.max(1.5, s * 0.4);
+        return g.stroke();
+      default: // clean: a small dot
+        g.arc(x, y, s * 0.55, 0, TAU);
+        return g.fill();
+    }
+  }
+
   window.createScope = function createScope(canvas) {
     const ctx = canvas.getContext('2d');
     const backdrop = document.createElement('canvas');
     let size = 0;
     let ratio = 1;
-
-    const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    let colours = {};
+    let blips = [];
 
     // The parts that never move are drawn once per resize and copied in every frame.
     function drawBackdrop() {
@@ -84,6 +116,8 @@
     }
 
     function layout() {
+      const style = getComputedStyle(document.documentElement);
+      for (const state of window.view.STATES) colours[state] = style.getPropertyValue(`--${state}`).trim();
       ratio = devicePixelRatio || 1;
       size = canvas.clientWidth;
       canvas.width = Math.round(size * ratio);
@@ -96,11 +130,26 @@
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(backdrop, 0, 0);
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      const c = size / 2;
+      const R = c - 26;
+      const s = Math.max(3.5, size / 110);
+      for (const blip of blips) {
+        const x = c + Math.sin(blip.angle) * blip.r * R;
+        const y = c - Math.cos(blip.angle) * blip.r * R;
+        ctx.fillStyle = ctx.strokeStyle = colours[blip.state];
+        mark(ctx, blip.state, x, y, s);
+      }
+    }
+
+    function sync(repos) {
+      blips = repos.map((repo) => ({ id: repo.id, state: repo.state, ...placeBlip(repo) }));
+      draw();
     }
 
     new ResizeObserver(layout).observe(canvas);
     document.fonts.ready.then(layout);
 
-    return { layout, css };
+    return { layout, sync };
   };
 })();

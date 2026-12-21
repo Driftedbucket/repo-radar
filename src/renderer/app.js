@@ -16,6 +16,7 @@
   function update(next) {
     state = next;
     render();
+    scope.sync(state.repos);
   }
 
   if (api.onState) api.onState(update);
