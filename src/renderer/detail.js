@@ -107,7 +107,7 @@
       const table = el('table', 'branch-table');
       const thead = el('thead');
       const titles = el('tr');
-      for (const t of ['Branch', 'On the remote', 'Unpushed', 'Last commit', 'Stale']) titles.append(el('th', '', t));
+      for (const t of ['Branch', 'On the remote', 'Unpushed', 'Last commit', '']) titles.append(el('th', '', t));
       thead.append(titles);
       const body = el('tbody');
       for (const b of list) {
@@ -115,17 +115,54 @@
         const name = el('td', 'b-name');
         name.append(el('span', '', b.name));
         if (b.current) name.append(el('span', 'tag', 'current'));
+        if (b.stale) name.append(el('span', 'b-why', `Stale: ${staleText(b, now)}`));
         tr.append(
           name,
           el('td', 'b-track', shortTrack(b)),
           el('td', b.unpushed ? 'b-num warn' : 'b-num', b.unpushed ? String(b.unpushed) : '0'),
           el('td', 'b-age', age(b.lastCommit, now)),
-          el('td', 'b-why', b.stale ? staleText(b, now) : ''),
+          deleteCell(repo, b),
         );
         body.append(tr);
       }
       table.append(thead, body);
       branches.replaceChildren(head, table);
+    }
+
+    // Deleting asks twice: the first press arms the button for a few seconds, the second deletes.
+    const armed = new Map(); // branch name -> timer
+    function deleteCell(repo, b) {
+      const td = el('td', 'b-act');
+      if (!b.stale || b.current) return td;
+      const button = el('button', 'btn del');
+      button.type = 'button';
+      const draw = () => {
+        const working = busy.has(`delete:${b.name}`);
+        button.textContent = working ? 'Deleting' : armed.has(b.name) ? 'Really delete?' : 'Delete';
+        button.classList.toggle('armed', armed.has(b.name));
+        button.disabled = working;
+      };
+      button.title = b.merged ? `git branch -d ${b.name}` : `git branch -d ${b.name}. Git keeps a branch that is not merged, so this may be refused.`;
+      button.setAttribute('aria-label', `Delete branch ${b.name}`);
+      button.addEventListener('click', () => {
+        if (!armed.has(b.name)) {
+          armed.set(b.name, setTimeout(() => { armed.delete(b.name); draw(); }, 4000));
+          return draw();
+        }
+        clearTimeout(armed.get(b.name));
+        armed.delete(b.name);
+        draw();
+        onAction('deleteBranch', getRepo(), b.name);
+      });
+      button.addEventListener('blur', () => {
+        if (!armed.has(b.name)) return;
+        clearTimeout(armed.get(b.name));
+        armed.delete(b.name);
+        draw();
+      });
+      draw();
+      td.append(button);
+      return td;
     }
 
     return {
@@ -144,6 +181,7 @@
       setBusy(kind, on) {
         if (on) busy.add(kind); else busy.delete(kind);
         drawActions(getRepo());
+        if (kind.startsWith('delete:')) drawBranches(getRepo(), Date.now());
       },
     };
   };

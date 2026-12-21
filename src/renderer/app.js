@@ -14,6 +14,7 @@
     openFolder: null, openEditor: null, openTerminal: null,
     fetch: (r) => `Fetched ${r.name}`,
     push: (r) => `Pushed ${r.name}`,
+    deleteBranch: (r, branch) => `Deleted ${branch}`,
   };
   const FAILED = {
     openFolder: (r) => `Could not open ${r.name}'s folder`,
@@ -21,20 +22,26 @@
     openTerminal: (r) => `Could not open a terminal in ${r.name}`,
     fetch: (r) => `Could not fetch ${r.name}`,
     push: (r) => `Could not push ${r.name}`,
+    deleteBranch: (r, branch) => `Could not delete ${branch}`,
   };
 
   // Every action goes by repo id. Opening things says nothing when it works: the new window is
   // the answer. Fetch and push always report back.
-  async function act(kind, repo) {
-    list.setBusy(repo.id, kind, true);
+  async function act(kind, repo, branch) {
+    const tag = branch ? `delete:${branch}` : kind;
+    list.setBusy(repo.id, tag, true);
     try {
-      const result = await api[kind](repo.id);
-      if (result && result.ok === false) window.toast({ title: FAILED[kind](repo), text: result.message, bad: true });
-      else if (DONE[kind]) window.toast({ title: DONE[kind](repo), text: (result && result.message) || '' });
+      const result = branch ? await api[kind](repo.id, branch) : await api[kind](repo.id);
+      if (result && result.ok === false) window.toast({ title: FAILED[kind](repo, branch), text: result.message, bad: true });
+      else if (DONE[kind]) {
+        const title = DONE[kind](repo, branch);
+        const text = (result && result.message) || '';
+        window.toast({ title, text: text.replace(/\.$/, '') === title ? '' : text }); // no echo of the title
+      }
     } catch (err) {
-      window.toast({ title: FAILED[kind](repo), text: view.cleanError(err), bad: true });
+      window.toast({ title: FAILED[kind](repo, branch), text: view.cleanError(err), bad: true });
     } finally {
-      list.setBusy(repo.id, kind, false);
+      list.setBusy(repo.id, tag, false);
     }
   }
 
