@@ -73,6 +73,15 @@
     $('summary').textContent = state.demo ? `Demo: ${line}` : line;
     $('summary').title = $('summary').textContent; // the whole line, when a narrow window cuts it
 
+    const scanning = Boolean(state.scanning);
+    scope.scanning(scanning ? state.progress || { done: 0, total: 0 } : null);
+    const read = $('scan-read');
+    read.hidden = !scanning;
+    read.textContent = state.progress && state.progress.total ? `${state.progress.done} of ${state.progress.total}` : 'Looking for repos';
+    const rescan = $('rescan');
+    rescan.disabled = scanning;
+    rescan.textContent = scanning ? 'Scanning' : 'Rescan';
+
     const query = search.value;
     const narrowed = filter !== 'all' || query.trim() !== '';
     const visible = new Set(state.repos.filter((r) => view.inFilter(r, filter) && view.matches(r, query)).map((r) => r.id));
@@ -116,6 +125,16 @@
       chip.classList.toggle('none', !counts[id]);
     }
   }
+
+  $('rescan').addEventListener('click', async () => {
+    $('rescan').disabled = true;
+    try {
+      await api.rescan();
+    } catch (err) {
+      window.toast({ title: 'Could not start a scan', text: view.cleanError(err), bad: true });
+    }
+    if (!state || !state.scanning) $('rescan').disabled = false;
+  });
 
   search.addEventListener('input', render);
   document.addEventListener('keydown', (event) => {

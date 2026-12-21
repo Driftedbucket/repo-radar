@@ -10,6 +10,7 @@
 
   const { placeBlip, glow, nearest, reason } = window.view;
   const TURN_MS = 4800;
+  const SCAN_TURN_MS = 2200; // the scope spins up while a scan is running
   const FRAME_MS = 1000 / 30; // a scope does not need more, and the fan stays quiet
 
   // Colour is never the only clue: every state has its own mark too.
@@ -53,6 +54,7 @@
     let pings = []; // { id, at }
     let pointed = null;
     let sweep = 0;
+    let progress = null; // { done, total } while a scan runs
     let frame = 0;
     let last = 0;
 
@@ -147,6 +149,7 @@
       const R = c - 26;
       const s = Math.max(3.5, size / 110);
       drawSweep(c, R);
+      drawProgress(c, R);
       for (const blip of blips) {
         const x = c + Math.sin(blip.angle) * blip.r * R;
         const y = c - Math.cos(blip.angle) * blip.r * R;
@@ -202,7 +205,7 @@
       const trail = 1.1;
       const wedge = ctx.createConicGradient(a - trail, c, c);
       wedge.addColorStop(0, 'rgb(143 240 180 / 0)');
-      wedge.addColorStop(trail / TAU, 'rgb(143 240 180 / .26)');
+      wedge.addColorStop(trail / TAU, progress ? 'rgb(170 255 200 / .42)' : 'rgb(143 240 180 / .26)');
       wedge.addColorStop(trail / TAU + 0.0001, 'rgb(143 240 180 / 0)');
       ctx.fillStyle = wedge;
       ctx.beginPath();
@@ -218,11 +221,25 @@
       ctx.stroke();
     }
 
+    // How far the scan has got, as an arc creeping round the rim from north.
+    function drawProgress(c, R) {
+      if (!progress || !progress.total) return;
+      const share = Math.min(1, progress.done / progress.total);
+      ctx.strokeStyle = 'rgb(180 255 210 / .9)';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(c, c, R + 4, -Math.PI / 2, -Math.PI / 2 + share * TAU);
+      ctx.stroke();
+      ctx.lineCap = 'butt';
+    }
+
     function tick(time) {
       frame = requestAnimationFrame(tick);
       pings = pings.filter((p) => time - p.at < PING_MS);
       if (time - last < FRAME_MS) return;
-      sweep = ((time % TURN_MS) / TURN_MS) * TAU;
+      // Turning by elapsed time keeps the sweep smooth when its speed changes.
+      sweep = (sweep + (Math.min(time - last, 200) / (progress ? SCAN_TURN_MS : TURN_MS)) * TAU) % TAU;
       last = time;
       draw();
     }
@@ -278,6 +295,10 @@
     return {
       layout,
       sync,
+      scanning(next) {
+        progress = next;
+        draw();
+      },
       ping(ids) {
         const at = performance.now();
         for (const id of ids) pings.push({ id, at });
