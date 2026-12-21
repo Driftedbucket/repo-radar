@@ -55,6 +55,10 @@
     let pointed = null;
     let sweep = 0;
     let progress = null; // { done, total } while a scan runs
+    // A still scope draws only when something changes: for reduced motion, or a window at rest.
+    const calm = matchMedia('(prefers-reduced-motion: reduce)');
+    let resting = false;
+    const still = () => calm.matches || resting;
     let frame = 0;
     let last = 0;
 
@@ -148,7 +152,7 @@
       const c = size / 2;
       const R = c - 26;
       const s = Math.max(3.5, size / 110);
-      drawSweep(c, R);
+      if (!still()) drawSweep(c, R);
       drawProgress(c, R);
       for (const blip of blips) {
         const x = c + Math.sin(blip.angle) * blip.r * R;
@@ -156,8 +160,8 @@
         blip.x = x;
         blip.y = y;
         if (blip.id === hailed) ring(x, y, s * 3.2, colours[blip.state]);
-        drawPing(blip, x, y, s);
-        const lit = glow(blip.angle, sweep, blip.state === 'clean' ? 0.35 : 0.5) * (blip.shown ? 1 : 0.18);
+        if (!still()) drawPing(blip, x, y, s);
+        const lit = (still() ? (blip.state === 'clean' ? 0.6 : 0.95) : glow(blip.angle, sweep, blip.state === 'clean' ? 0.35 : 0.5)) * (blip.shown ? 1 : 0.18);
         if (lit > 0.7) halo(x, y, s * 4.5, colours[blip.state], (lit - 0.7) / 0.3);
         ctx.globalAlpha = lit;
         ctx.fillStyle = ctx.strokeStyle = colours[blip.state];
@@ -245,8 +249,17 @@
     }
 
     function start() {
-      if (!frame) frame = requestAnimationFrame(tick);
+      if (!frame && !still()) frame = requestAnimationFrame(tick);
     }
+
+    function settle() {
+      if (still()) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        draw();
+      } else start();
+    }
+    calm.addEventListener('change', settle);
 
     // Repos the list is not showing stay on the scope, faint, so the picture does not jump about.
     function sync(repos, visible) {
@@ -295,6 +308,10 @@
     return {
       layout,
       sync,
+      rest(on) {
+        resting = on;
+        settle();
+      },
       scanning(next) {
         progress = next;
         draw();

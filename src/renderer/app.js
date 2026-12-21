@@ -156,6 +156,14 @@
     scope.ping(view.newProblems(before, state.repos));
   }
 
+  // A turning scope costs a fair share of a core. It stops when the window is hidden, and when you
+  // have been working elsewhere for a while; the blips stay lit and still.
+  let restTimer;
+  const rest = (on) => { scope.rest(on); document.body.classList.toggle('resting', on); };
+  document.addEventListener('visibilitychange', () => rest(document.hidden));
+  addEventListener('blur', () => { restTimer = setTimeout(() => rest(true), 20_000); });
+  addEventListener('focus', () => { clearTimeout(restTimer); rest(false); });
+
   // "scanned 2 min ago" has to keep counting while nothing else changes.
   setInterval(() => { if (!document.hidden) render(); }, 30_000);
 
