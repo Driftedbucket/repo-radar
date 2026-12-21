@@ -126,6 +126,17 @@
     }
   }
 
+  const settings = window.createSettings($('settings'), {
+    api,
+    getSettings: () => state && state.settings,
+    onChange(saved) {
+      if (!state) return;
+      state = { ...state, settings: saved };
+      render();
+    },
+  });
+  $('open-settings').addEventListener('click', () => settings.open());
+
   $('rescan').addEventListener('click', async () => {
     $('rescan').disabled = true;
     try {
@@ -138,7 +149,7 @@
 
   search.addEventListener('input', render);
   document.addEventListener('keydown', (event) => {
-    const typing = event.target instanceof HTMLInputElement;
+    const typing = event.target instanceof HTMLInputElement || $('settings').open;
     if (event.key === '/' && !typing) {
       event.preventDefault();
       search.select();
@@ -153,6 +164,7 @@
     const before = state && state.repos;
     state = next;
     render();
+    settings.draw();
     scope.ping(view.newProblems(before, state.repos));
   }
 

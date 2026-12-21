@@ -18,6 +18,7 @@
         <kbd aria-hidden="true">/</kbd>
       </div>
       <button id="rescan" class="btn primary" type="button">Rescan</button>
+      <button id="open-settings" class="btn" type="button">Settings</button>
     </div>
   </header>
 
@@ -49,6 +50,25 @@
     </main>
   </div>
 
+  <dialog id="settings" class="settings" aria-labelledby="settings-title">
+    <div class="settings-head">
+      <h2 id="settings-title">Settings</h2>
+      <button class="btn close" type="button">Done</button>
+    </div>
+    <section>
+      <h3>Folders to sweep</h3>
+      <p class="hint">repo-radar looks for git repos up to four folders deep inside each of these.</p>
+      <ul class="roots"></ul>
+      <p class="roots-empty hint">No folders yet. Add the one where you keep your code.</p>
+      <button class="btn add-root" type="button">Add folder</button>
+    </section>
+    <section>
+      <h3><label for="stale-days">Stale branches</label></h3>
+      <p class="hint">A branch that is not checked out counts as stale once it is merged, its upstream is gone, or it has had no commits for this long.</p>
+      <p class="days"><input id="stale-days" type="number" min="1" max="3650" step="1" inputmode="numeric"> days</p>
+    </section>
+  </dialog>
+
   <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
 
   <script src="view-helpers.js"></script>
@@ -56,6 +76,7 @@
   <script src="scope.js"></script>
   <script src="detail.js"></script>
   <script src="list.js"></script>
+  <script src="settings.js"></script>
 
 
   <script src="app.js"></script>
