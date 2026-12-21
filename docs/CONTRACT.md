@@ -10,7 +10,7 @@ can be written and tested against it alone. Change it in its own commit, and tel
 | `src/core/discover.js`, `git.js`, `parse.js`, `inspect.js`, `classify.js` | Core | Finding repos and reading their state |
 | `src/core/monitor.js`, `settings.js`, `actions.js`, `src/main/*`, `assets/*`, `scripts/*` | Platform | The app around the scanner |
 | `src/renderer/*`, `src/core/demo.js` | Frontend | The window |
-| `.github/*`, `README.md`, `CHANGELOG.md`, `NOTES.md` | Release | CI, installers, docs |
+| `.github/*`, `README.md`, `CHANGELOG.md`, `NOTES.md`, `SECURITY.md`, `CONTRIBUTING.md`, `docs/*` | Release | CI, installers, docs |
 
 Plain CommonJS, no runtime dependencies, tests on `node --test` in `tests/`. Tests that need git
 make real repositories in a temp folder; git is on every CI machine.
@@ -24,7 +24,10 @@ await findRepos(roots, { maxDepth = 4, ignore = [] })   // -> string[] of absolu
 const { createGit } = require('./git');
 const git = createGit({ timeoutMs = 15_000 });            // git.run(cwd, args) -> Promise<stdout>
 // execFile('git', args), never a shell. Env: GIT_OPTIONAL_LOCKS=0 (a scan must never take the
-// index lock), GIT_TERMINAL_PROMPT=0, LC_ALL=C.
+// index lock), GIT_TERMINAL_PROMPT=0, LC_ALL=C, GIT_CEILING_DIRECTORIES at the repo's parent, and
+// no inherited GIT_DIR-style variables. Every call gets -c core.fsmonitor=false and
+// -c protocol.ext.allow=never. git.run(cwd, args, { ok: [1] }) treats those exit codes as answers.
+// inspectRepo also empties filter drivers the repo's own config defines, for `git status`.
 
 const { inspectRepo } = require('./inspect');
 await inspectRepo(root, { git, now = Date.now(), staleDays = 30 })  // -> RepoReport, never throws
@@ -45,7 +48,7 @@ that are git repos.
   id: 'a1b2c3d4e5f6',          // first 12 hex of sha1(root): stable between runs
   root: 'C:\\Users\\me\\code\\shop',
   name: 'shop',                // folder name
-  remote: 'github.com/me/shop' | null,   // origin, credentials and scheme removed
+  remote: 'github.com/me/shop' | null,   // origin, else the first remote; credentials and scheme removed
   branch: 'main' | null,       // null when detached
   detached: false,
   upstream: 'origin/main' | null,
@@ -96,10 +99,13 @@ each the number of repos in that state.
 
 ## Platform
 
-`createMonitor({ discover, inspect, getSettings, onUpdate, intervalMs, concurrency = 4 })` runs
-`discover(settings.roots)`, inspects every repo at most `concurrency` at a time, and calls
-`onUpdate()` as results arrive. `latest()` returns the **State** below. `rescan()`, `rescanOne(id)`,
-`setInterval(ms)`, `start()`, `stop()`.
+`createMonitor({ discover, inspect, summarise, getSettings, onUpdate, intervalMs = 60_000, discoverMs = 600_000, concurrency = 4 })`
+runs `discover(settings.roots, { ignore })` at most every `discoverMs`, inspects the known repos
+every `intervalMs`, at most `concurrency` at a time, and calls `onUpdate()` as results arrive.
+Inspections are numbered as they start, and an older one never overwrites a newer. `latest()`
+returns the **State** below, without the fields the main process adds. `find(id)`, `rescan()`
+(looks for repos again too), `rescanOne(id)` (-> fresh RepoReport | null), `setInterval(ms)`,
+`wake(minAgeMs)` (a quick scan unless one just happened), `start()`, `stop()`.
 
 Settings live in `userData/settings.json`:
 `{ roots: string[], staleDays: 30, ignore: string[], remind: true }` (`remind`: the daily notification about work unpushed for over a day, switched from the tray). Default roots are the usual code folders
@@ -115,8 +121,9 @@ that exist: `~/source/repos`, `~/code`, `~/projects`, `~/dev`, `~/Documents`, `~
   progress: { done: 3, total: 40 } | null,
   lastScan: 1734567890000 | null,
   settings: { roots, staleDays, ignore, remind },
-  demo: false,
+  demo: false,                 // added by the main process, as are platform and home
   platform: 'win32',
+  home: 'C:\\Users\\me',          // so the window can show folders from ~
 }
 ```
 
