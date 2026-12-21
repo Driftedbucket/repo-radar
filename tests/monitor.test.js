@@ -1,0 +1,63 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const { createMonitor } = require('../src/core/monitor');
+
+const summarise = (repos) => ({ total: repos.length });
+const report = (root, extra = {}) => ({ id: `id-${root}`, root, name: root.slice(1), state: 'clean', branches: [], ...extra });
+
+function setup({ roots = ['/a', '/b'], states = {}, ...options } = {}) {
+  const world = { roots, states, settings: { roots: ['/'], staleDays: 30, ignore: [] }, inspected: [], updates: [], active: 0, peak: 0 };
+  const monitor = createMonitor({
+    discover: async () => [...world.roots],
+    inspect: async (root, opts) => {
+      world.active++;
+      world.peak = Math.max(world.peak, world.active);
+      world.inspected.push([root, opts.staleDays]);
+      await new Promise((r) => setTimeout(r, 2));
+      world.active--;
+      const state = world.states[root];
+      if (state instanceof Error) throw state;
+      return report(root, { state: state || 'clean' });
+    },
+    summarise,
+    getSettings: () => world.settings,
+    onUpdate: (s) => world.updates.push(s),
+    throttleMs: 0,
+    ...options,
+  });
+  return { monitor, world };
+}
+
+test('inspects every repo it finds, sorted by state then name', async () => {
+  const { monitor } = setup({ roots: ['/c', '/a', '/b'], states: { '/b': 'unpushed', '/c': 'conflicted' } });
+  await monitor.rescan();
+  const state = monitor.latest();
+  assert.deepEqual(state.repos.map((r) => r.name), ['c', 'b', 'a']);
+  assert.deepEqual(state.summary, { total: 3 });
+  assert.equal(state.scanning, false);
+  assert.equal(state.progress, null);
+  assert.ok(state.lastScan);
+});
+
+test('never inspects more repos at once than allowed', async () => {
+  const roots = Array.from({ length: 12 }, (_, i) => `/r${i}`);
+  const { monitor, world } = setup({ roots, concurrency: 3 });
+  await monitor.rescan();
+  assert.equal(world.peak, 3);
+  assert.equal(world.inspected.length, 12);
+});
+
+test('passes staleDays from settings to the inspector', async () => {
+  const { monitor, world } = setup({ roots: ['/a'] });
+  world.settings = { ...world.settings, staleDays: 7 };
+  await monitor.rescan();
+  assert.deepEqual(world.inspected, [['/a', 7]]);
+});
+
+test('forgets repos that are no longer found', async () => {
+  const { monitor, world } = setup();
+  await monitor.rescan();
+  world.roots = ['/b'];
+  await monitor.rescan();
+  assert.deepEqual(monitor.latest().repos.map((r) => r.root), ['/b']);
+});
