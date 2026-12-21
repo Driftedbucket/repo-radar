@@ -75,3 +75,47 @@ test('picks the error line out of git output', () => {
   assert.equal(gitError({ stderr: "error: the branch 'x' is not fully merged.\nhint: run git branch -D x\n" }), "the branch 'x' is not fully merged.");
   assert.equal(gitError(new Error('spawn git ENOENT')), 'spawn git ENOENT');
 });
+
+const pushAnswers = { 'config --get branch.main.remote': 'origin\n', 'config --get branch.main.merge': 'refs/heads/main\n' };
+
+test('pushes the current branch to its own upstream', async () => {
+  const { actions, world } = setup({ answers: pushAnswers });
+  assert.deepEqual(await actions.push('r1'), { ok: true, message: 'Pushed 2 commits from main to origin/main.' });
+  assert.equal(world.calls.at(-1), 'push origin refs/heads/main:refs/heads/main');
+  assert.equal(world.refreshes, 2, 'checks before and rescans after');
+});
+
+test('refuses to push a branch that is behind', async () => {
+  const { actions, world } = setup({ fresh: repo({ behind: 1 }), answers: pushAnswers });
+  const result = await actions.push('r1');
+  assert.equal(result.ok, false);
+  assert.match(result.message, /1 behind origin\/main\. Pull first/);
+  assert.ok(!world.calls.some((c) => c.startsWith('push')));
+});
+
+test('refuses to push when the branch changed since the user looked', async () => {
+  const { actions, world } = setup({ fresh: repo({ branch: 'feat/x' }), answers: pushAnswers });
+  assert.match((await actions.push('r1')).message, /on feat\/x now, not main/);
+  assert.ok(!world.calls.some((c) => c.startsWith('push')));
+});
+
+test('refuses to push without an upstream, with nothing to push, or when detached', async () => {
+  for (const [fresh, why] of [
+    [repo({ upstream: null }), /no upstream/],
+    [repo({ ahead: 0 }), /nothing to push/],
+    [repo({ detached: true, branch: null }), /not on a branch/],
+    [repo({ error: 'git timed out' }), /Could not read/],
+  ]) {
+    const { actions, world } = setup({ fresh, answers: pushAnswers });
+    const result = await actions.push('r1');
+    assert.equal(result.ok, false);
+    assert.match(result.message, why);
+    assert.deepEqual(world.calls, []);
+  }
+});
+
+test('a rejected push says why', async () => {
+  const answers = { ...pushAnswers, 'push origin refs/heads/main:refs/heads/main': Object.assign(new Error('x'), { stderr: 'error: failed to push some refs to github.com/me/shop\n' }) };
+  const { actions } = setup({ answers });
+  assert.deepEqual(await actions.push('r1'), { ok: false, message: 'failed to push some refs to github.com/me/shop' });
+});

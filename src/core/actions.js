@@ -11,6 +11,20 @@ function gitError(err) {
   return line.replace(/^(fatal|error):\s*/, '');
 }
 
+// Why a push must not happen, judged on a fresh inspection against what the user saw.
+function pushRefusal(seen, now) {
+  if (!now) return 'That repo is no longer in the list.';
+  if (now.error) return `Could not read ${now.name}: ${now.error}`;
+  if (now.detached || !now.branch) return `${now.name} is not on a branch. Check one out first.`;
+  if (now.branch !== seen.branch) return `${now.name} is on ${now.branch} now, not ${seen.branch}. Have another look first.`;
+  if (!now.upstream) return `${now.branch} has no upstream yet. Push it once yourself with git push -u.`;
+  if (now.behind > 0) return `${now.branch} is ${now.behind} behind ${now.upstream}. Pull first.`;
+  if (!(now.ahead > 0)) return `${now.branch} has nothing to push.`;
+  return null;
+}
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
 // find(id) -> RepoReport | null, from the latest scan. refresh(id) -> fresh RepoReport | null.
 // git runs network commands, so it should have a long timeout: a credential prompt may be waiting.
 function createActions({ find, refresh, git }) {
@@ -36,6 +50,20 @@ function createActions({ find, refresh, git }) {
       if (!repo.remote) return fail(`${repo.name} has no remote to fetch from.`);
       await git.run(repo.root, ['fetch', '--prune']);
       return ok(`Fetched ${repo.name}.`);
+    }),
+
+    // Only the current branch, only to its own upstream, and never a branch that is behind: a push
+    // here should never need --force and never be rejected.
+    push: (id) => guarded(id, async (seen) => {
+      const now = await refresh(id);
+      const refusal = pushRefusal(seen, now);
+      if (refusal) return fail(refusal);
+      const config = (key) => git.run(now.root, ['config', '--get', key]).then((out) => out.trim(), () => '');
+      const remote = await config(`branch.${now.branch}.remote`);
+      const merge = await config(`branch.${now.branch}.merge`);
+      if (!remote || !merge.startsWith('refs/heads/')) return fail(`${now.branch} has no upstream on a remote to push to.`);
+      await git.run(now.root, ['push', remote, `refs/heads/${now.branch}:${merge}`]);
+      return ok(`Pushed ${plural(now.ahead, 'commit')} from ${now.branch} to ${now.upstream}.`);
     }),
   };
 }
