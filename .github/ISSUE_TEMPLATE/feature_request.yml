@@ -1,0 +1,21 @@
+name: Feature request
+description: Something the radar should notice or let you do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you want to know or do
+      description: The situation, not the solution. For example "I forget I stashed things".
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How it could work
+  - type: checkboxes
+    id: read-only
+    attributes:
+      label: Read-only
+      options:
+        - label: This needs no change to my repos, or only when I press a button.

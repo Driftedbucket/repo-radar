@@ -1,0 +1,31 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # The scanner tests make real repositories, and git refuses to commit without a name.
+      - name: Configure git for the test repositories
+        run: |
+          git config --global user.name "repo-radar CI"
+          git config --global user.email "ci@repo-radar.invalid"
+          git config --global init.defaultBranch main
+      - run: npm test
