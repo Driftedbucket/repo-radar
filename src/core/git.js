@@ -33,13 +33,14 @@ function explain(err, stderr) {
 }
 
 function createGit({ timeoutMs = 15_000, execFile = childProcess.execFile, bin = 'git' } = {}) {
+  // Resolves with stdout. Rejects with a short message, the exit code and git's own stderr.
   // `ok` lists exit codes that are answers rather than failures, like 1 from `git config --get`.
   function run(cwd, args, { ok = [] } = {}) {
     return new Promise((resolve, reject) => {
       const options = { cwd, env: gitEnv(cwd), timeout: timeoutMs, maxBuffer: 64 << 20, windowsHide: true, encoding: 'utf8' };
       execFile(bin, [...SAFE_CONFIG, ...args], options, (err, stdout, stderr) => {
         if (!err || ok.includes(err.code)) resolve(stdout || '');
-        else reject(Object.assign(new Error(explain(err, stderr)), { exitCode: err.code }));
+        else reject(Object.assign(new Error(explain(err, stderr)), { exitCode: err.code, stderr: String(stderr || '') }));
       });
     });
   }

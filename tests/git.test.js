@@ -46,7 +46,7 @@ test('failures become short messages', async () => {
   ];
   for (const [err, stderr, expected] of cases) {
     const git = createGit({ execFile: fakeExec({ err: Object.assign(new Error('Command failed'), err), stderr }).execFile });
-    await assert.rejects(git.run('/x', ['status']), (e) => expected.test(e.message));
+    await assert.rejects(git.run('/x', ['status']), (e) => expected.test(e.message) && e.stderr === stderr);
   }
 });
 
