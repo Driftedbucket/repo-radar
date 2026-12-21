@@ -173,3 +173,57 @@ test('a dangling origin/HEAD does not fail the repo', async () => {
   const r = await inspectRepo(dir);
   assert.equal(r.error, null);
 });
+
+test('a repo with no commits yet', async () => {
+  const dir = path.join(base, 'empty');
+  git(base, ['init', '-q', dir]);
+  const r = await inspectRepo(dir);
+  assert.deepEqual([r.error, r.branch, r.branches.length, r.lastCommit, r.unpushed, r.state], [null, 'main', 0, null, 0, 'clean']);
+  write(dir, 'readme.md');
+  assert.equal((await inspectRepo(dir)).state, 'uncommitted');
+});
+
+test('a detached HEAD, and commits made on it', async () => {
+  const { dir } = withRemote(base, 'detached');
+  git(dir, ['checkout', '-q', '--detach']);
+  let r = await inspectRepo(dir);
+  assert.deepEqual([r.error, r.branch, r.detached, r.upstream, r.state], [null, null, true, null, 'clean']);
+  assert.equal(r.branches[0].current, false);
+  commit(dir, 'adrift');
+  r = await inspectRepo(dir);
+  assert.equal(r.unpushed, 1);
+  assert.equal(r.state, 'unpushed');
+});
+
+test('a linked worktree is read as its own checkout', async () => {
+  const { dir } = withRemote(base, 'main-tree');
+  const wt = path.join(base, 'linked tree');
+  git(dir, ['worktree', 'add', '-q', '-b', 'side', wt]);
+  write(wt, 'draft.txt');
+  const r = await inspectRepo(wt);
+  assert.deepEqual([r.error, r.name, r.branch, r.state], [null, 'linked tree', 'side', 'uncommitted']);
+  assert.equal(r.branches.find((b) => b.current).name, 'side');
+  assert.equal((await inspectRepo(dir)).changes.untracked, 0);
+});
+
+test('a submodule, whose .git is a file', async () => {
+  const { dir: lib } = withRemote(base, 'lib');
+  const { dir } = withRemote(base, 'with-sub');
+  git(dir, ['submodule', '-q', 'add', lib, 'deps/lib']);
+  git(dir, ['commit', '-q', '-m', 'add lib']);
+  const sub = path.join(dir, 'deps', 'lib');
+  assert.ok(fs.statSync(path.join(sub, '.git')).isFile());
+  const r = await inspectRepo(sub);
+  assert.deepEqual([r.error, r.detached, r.state], [null, false, 'clean']);
+});
+
+test('paths with spaces and accents', async () => {
+  const dir = path.join(base, 'café shop');
+  git(base, ['init', '-q', dir]);
+  commit(dir, 'one');
+  write(dir, 'menú del día.txt');
+  const r = await inspectRepo(dir);
+  assert.equal(r.error, null);
+  assert.equal(r.name, 'café shop');
+  assert.deepEqual(r.changes.files, [{ path: 'menú del día.txt', status: '?' }]);
+});
