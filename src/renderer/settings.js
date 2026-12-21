@@ -44,8 +44,8 @@
     dialog.querySelector('.add-root').addEventListener('click', () => change(() => api.addRoot(), 'Could not add a folder'));
     days.addEventListener('change', () => {
       const n = Math.round(Number(days.value));
-      if (!(n >= 1 && n <= 3650)) {
-        window.toast({ title: 'Pick between 1 and 3650 days', bad: true });
+      if (!(n >= 1 && n <= 365)) {
+        window.toast({ title: 'Pick between 1 and 365 days', bad: true });
         return draw();
       }
       change(() => api.setStaleDays(n), 'Could not save the stale limit');
