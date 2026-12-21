@@ -146,7 +146,7 @@
       for (const blip of blips) {
         const x = c + Math.sin(blip.angle) * blip.r * R;
         const y = c - Math.cos(blip.angle) * blip.r * R;
-        const lit = glow(blip.angle, sweep, blip.state === 'clean' ? 0.35 : 0.5);
+        const lit = glow(blip.angle, sweep, blip.state === 'clean' ? 0.35 : 0.5) * (blip.shown ? 1 : 0.18);
         if (lit > 0.7) halo(x, y, s * 4.5, colours[blip.state], (lit - 0.7) / 0.3);
         ctx.globalAlpha = lit;
         ctx.fillStyle = ctx.strokeStyle = colours[blip.state];
@@ -199,8 +199,10 @@
       if (!frame) frame = requestAnimationFrame(tick);
     }
 
-    function sync(repos) {
-      blips = repos.map((repo) => ({ id: repo.id, state: repo.state, ...placeBlip(repo) }));
+    // Repos the list is not showing stay on the scope, faint, so the picture does not jump about.
+    function sync(repos, visible) {
+      blips = repos.map((repo) => ({ id: repo.id, state: repo.state, shown: !visible || visible.has(repo.id), ...placeBlip(repo) }));
+
       draw();
     }
 

@@ -89,3 +89,31 @@ test('the reason line says what needs doing', () => {
   assert.equal(view.reason(repo({ lastCommit: now - 9 * DAY }), now), 'Last commit 9 days ago');
   assert.equal(view.reason(repo({ lastCommit: null }), now), 'No commits yet');
 });
+
+test('filters look at facts, so one repo can show under several', () => {
+  const both = repo({ state: 'uncommitted', unpushed: 2, changes: { staged: 0, unstaged: 1, untracked: 0, conflicted: 0, files: [] } });
+  assert.ok(view.inFilter(both, 'attention'));
+  assert.ok(view.inFilter(both, 'uncommitted'));
+  assert.ok(view.inFilter(both, 'unpushed'));
+  assert.ok(!view.inFilter(both, 'clean'));
+  const tidy = repo({ branches: [{ stale: true }] });
+  assert.ok(view.inFilter(tidy, 'stale'));
+  assert.ok(view.inFilter(tidy, 'clean'));
+  assert.ok(!view.inFilter(tidy, 'attention'));
+  assert.ok(view.inFilter(tidy, 'nonsense'), 'unknown filters show everything');
+});
+
+test('filter counts add up per chip', () => {
+  const repos = require('../src/core/demo').demoRepos();
+  const counts = view.filterCounts(repos);
+  assert.equal(counts.all, repos.length);
+  assert.equal(counts.clean, repos.filter((r) => r.state === 'clean').length);
+  assert.ok(counts.attention > 0 && counts.attention < repos.length);
+});
+
+test('search matches name, folder, remote and branch, with either slash', () => {
+  const r = repo({ name: 'shop', root: 'C:\\Users\\me\\code\\shop', remote: 'github.com/me/shop', branch: 'feat/cart' });
+  for (const q of ['SHOP', 'code/shop', 'code\\shop', 'github.com/me', 'cart', '  ']) assert.ok(view.matches(r, q), q);
+  assert.ok(!view.matches(r, 'ledger'));
+  assert.ok(!view.matches(repo({ remote: null, branch: null, name: 'x', root: '/x' }), 'github'));
+});

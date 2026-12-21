@@ -4,7 +4,9 @@
   const api = window.repoRadar;
   const $ = (id) => document.getElementById(id);
 
+  const search = $('search');
   let state = null;
+  let filter = 'all';
   const scope = window.createScope($('scope'));
   const list = window.createList($('groups'));
 
@@ -12,7 +14,18 @@
     if (!state) return;
     const summary = state.summary || view.summarise(state.repos);
     $('summary').textContent = `${view.plural(summary.total, 'repo')} on the radar`;
-    list.render(state.repos, new Set(state.repos.map((r) => r.id)), false);
+    const query = search.value;
+    const narrowed = filter !== 'all' || query.trim() !== '';
+    const visible = new Set(state.repos.filter((r) => view.inFilter(r, filter) && view.matches(r, query)).map((r) => r.id));
+    list.render(state.repos, visible, narrowed);
+    scope.sync(state.repos, visible);
+    renderChips(view.filterCounts(state.repos.filter((r) => view.matches(r, query))));
+
+    const verdict = $('verdict');
+    verdict.hidden = !state.repos.length || visible.size > 0;
+    verdict.textContent = query.trim()
+      ? `No repo matches “${query.trim()}”. Try part of its name or folder.`
+      : 'Nothing here right now.';
     for (const item of $('legend').children) {
 
       const n = summary[item.dataset.state] || 0;
@@ -23,11 +36,47 @@
 
   }
 
+  // One chip per filter, with how many repos it would show.
+  const chips = new Map();
+  for (const f of view.FILTERS) {
+    const chip = document.createElement('button');
+    const label = document.createElement('span');
+    const count = document.createElement('b');
+    chip.type = 'button';
+    chip.className = `chip ${f.id}`;
+    label.textContent = f.label;
+    chip.append(label, count);
+    chip.addEventListener('click', () => { filter = f.id; render(); });
+    $('chips').append(chip);
+    chips.set(f.id, { chip, count });
+  }
+
+  function renderChips(counts) {
+    for (const [id, { chip, count }] of chips) {
+      chip.setAttribute('aria-pressed', id === filter);
+      count.textContent = String(counts[id]);
+      chip.classList.toggle('none', !counts[id]);
+    }
+  }
+
+  search.addEventListener('input', render);
+  document.addEventListener('keydown', (event) => {
+    const typing = event.target instanceof HTMLInputElement;
+    if (event.key === '/' && !typing) {
+      event.preventDefault();
+      search.select();
+    } else if (event.key === 'Escape' && document.activeElement === search) {
+      search.value = '';
+      search.blur();
+      render();
+    }
+  });
+
   function update(next) {
     state = next;
     render();
-    scope.sync(state.repos);
   }
+
 
   if (api.onState) api.onState(update);
   api.getState().then((first) => { if (!state && first) update(first); });

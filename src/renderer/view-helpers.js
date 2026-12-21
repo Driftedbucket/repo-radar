@@ -122,7 +122,39 @@
     }
   }
 
-  const api = { DAY, STATES, STATE_TITLES, BANDS, plural, age, wholeDays, summarise, hash, weight, placeBlip, glow, reason };
+  // Filters look at the facts, not only the one-word state: a repo with uncommitted files and
+  // unpushed commits shows under both.
+  const FILTERS = [
+    { id: 'attention', label: 'Needs attention', test: (r) => ['error', 'conflicted', 'uncommitted', 'unpushed', 'behind'].includes(r.state) },
+    { id: 'uncommitted', label: 'Uncommitted', test: (r) => { const c = r.changes || {}; return (c.conflicted || 0) + (c.staged || 0) + (c.unstaged || 0) + (c.untracked || 0) > 0; } },
+    { id: 'unpushed', label: 'Unpushed', test: (r) => (r.unpushed || 0) > 0 || (r.ahead || 0) > 0 },
+    { id: 'stale', label: 'Stale', test: (r) => (r.branches || []).some((b) => b.stale) },
+    { id: 'clean', label: 'Clean', test: (r) => r.state === 'clean' },
+    { id: 'all', label: 'All', test: () => true },
+  ];
+
+  function inFilter(repo, id) {
+    const f = FILTERS.find((x) => x.id === id) || FILTERS[FILTERS.length - 1];
+    return f.test(repo);
+  }
+
+  function filterCounts(repos) {
+    const out = {};
+    for (const f of FILTERS) out[f.id] = repos.filter(f.test).length;
+    return out;
+  }
+
+  // Search finds a repo by its name, folder, remote or current branch. Slashes match either way.
+  function matches(repo, query) {
+    const q = query.trim().toLowerCase().replace(/\\/g, '/');
+    if (!q) return true;
+    return [repo.name, repo.root, repo.remote, repo.branch]
+      .some((t) => t && t.toLowerCase().replace(/\\/g, '/').includes(q));
+  }
+
+  const api = { DAY, STATES, STATE_TITLES, BANDS, FILTERS, plural, age, wholeDays, summarise, hash, weight, placeBlip, glow, reason,
+    inFilter, filterCounts, matches };
+
 
 
   if (typeof module !== 'undefined') module.exports = api;
