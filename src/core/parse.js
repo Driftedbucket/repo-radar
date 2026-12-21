@@ -55,4 +55,44 @@ function parseStatus(text) {
   return result;
 }
 
-module.exports = { parseStatus, MAX_FILES };
+// The fields asked of `git for-each-ref`, NUL between fields and a newline after each ref.
+const REF_FORMAT = ['%(refname)', '%(objectname)', '%(committerdate:unix)', '%(upstream:short)', '%(upstream:track)', '%(symref)'].join('%00');
+
+// Local branches, plus the ref origin/HEAD points at when it was asked for.
+function parseRefs(text) {
+  const branches = [];
+  let originHead = null;
+  for (const line of text.split('\n')) {
+    if (!line) continue;
+    const [ref, oid, date, upstream, track = '', symref] = line.split('\0');
+    if (ref === 'refs/remotes/origin/HEAD') {
+      originHead = symref || null;
+      continue;
+    }
+    if (!ref.startsWith('refs/heads/')) continue;
+    const ahead = /ahead (\d+)/.exec(track);
+    const behind = /behind (\d+)/.exec(track);
+    branches.push({
+      name: ref.slice('refs/heads/'.length),
+      oid,
+      lastCommit: date ? Number(date) * 1000 : null,
+      upstream: upstream || null,
+      gone: track === '[gone]',
+      ahead: ahead ? Number(ahead[1]) : 0,
+      behind: behind ? Number(behind[1]) : 0,
+    });
+  }
+  return { branches, originHead };
+}
+
+// `git config -z --get-regexp`: each entry is the key, a newline, the value, then NUL.
+function parseConfig(text) {
+  const values = new Map();
+  for (const entry of text.split('\0')) {
+    const at = entry.indexOf('\n');
+    if (at > 0) values.set(entry.slice(0, at), entry.slice(at + 1));
+  }
+  return values;
+}
+
+module.exports = { parseStatus, parseRefs, parseConfig, REF_FORMAT, MAX_FILES };

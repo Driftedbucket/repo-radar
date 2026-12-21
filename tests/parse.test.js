@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { parseStatus } = require('../src/core/parse');
+const { parseStatus, parseRefs, parseConfig } = require('../src/core/parse');
 
 const H = '78981922613b2afb6025042ff6bd878ac1994e85';
 const z = (...records) => `${records.join('\0')}\0`;
@@ -65,4 +65,34 @@ test('empty output is a clean, unknown branch', () => {
   const s = parseStatus('');
   assert.equal(s.branch, null);
   assert.equal(s.changes.files.length, 0);
+});
+
+const ref = (...fields) => fields.join('\0');
+
+test('reads local branches with their upstream and tracking', () => {
+  const text = [
+    ref('refs/heads/gone', 'aaa', '1797872690', 'origin/gone', '[gone]', ''),
+    ref('refs/heads/main', 'bbb', '1797872692', 'origin/main', '[ahead 1, behind 4]', ''),
+    ref('refs/heads/feat/café', 'ccc', '1700000000', '', '', ''),
+    ref('refs/remotes/origin/HEAD', 'aaa', '1797872690', '', '', 'refs/remotes/origin/main'),
+    '',
+  ].join('\n');
+  const { branches, originHead } = parseRefs(text);
+  assert.equal(originHead, 'refs/remotes/origin/main');
+  assert.deepEqual(branches, [
+    { name: 'gone', oid: 'aaa', lastCommit: 1797872690000, upstream: 'origin/gone', gone: true, ahead: 0, behind: 0 },
+    { name: 'main', oid: 'bbb', lastCommit: 1797872692000, upstream: 'origin/main', gone: false, ahead: 1, behind: 4 },
+    { name: 'feat/café', oid: 'ccc', lastCommit: 1700000000000, upstream: null, gone: false, ahead: 0, behind: 0 },
+  ]);
+});
+
+test('no branches and no origin/HEAD', () => {
+  assert.deepEqual(parseRefs(''), { branches: [], originHead: null });
+});
+
+test('reads config entries printed with -z', () => {
+  const values = parseConfig('remote.origin.url\nhttps://github.com/me/shop.git\0remote.backup.url\nD:/backup/shop\0');
+  assert.equal(values.get('remote.origin.url'), 'https://github.com/me/shop.git');
+  assert.equal(values.get('remote.backup.url'), 'D:/backup/shop');
+  assert.equal(parseConfig('').size, 0);
 });
