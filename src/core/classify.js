@@ -20,4 +20,26 @@ function summarise(reports) {
   return summary;
 }
 
-module.exports = { STATES, stateOf, summarise };
+const DAY = 24 * 60 * 60 * 1000;
+
+// The default branch is the one origin/HEAD names, else main, else master. `target` is the ref
+// merges are judged against: origin's copy when known, since that is where pull requests land.
+function defaultBranch({ originHead, branches }) {
+  const prefix = 'refs/remotes/origin/';
+  if (originHead && originHead.startsWith(prefix)) return { name: originHead.slice(prefix.length), target: originHead };
+  for (const name of ['main', 'master']) {
+    if (branches.some((b) => b.name === name)) return { name, target: `refs/heads/${name}` };
+  }
+  return { name: null, target: null };
+}
+
+// Why a branch looks finished with, or null. Merged comes first: `git branch -d` can delete it.
+function staleReason(branch, { isDefault = false, now = Date.now(), staleDays = 30 } = {}) {
+  if (branch.current || isDefault) return null;
+  if (branch.merged) return 'merged';
+  if (branch.gone) return 'gone';
+  if (branch.lastCommit != null && now - branch.lastCommit > staleDays * DAY) return 'old';
+  return null;
+}
+
+module.exports = { STATES, stateOf, summarise, defaultBranch, staleReason };

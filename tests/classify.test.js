@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { STATES, stateOf, summarise } = require('../src/core/classify');
+const { STATES, stateOf, summarise, defaultBranch, staleReason } = require('../src/core/classify');
 
 const report = (over = {}) => ({
   error: null, ahead: 0, behind: 0, unpushed: 0, branches: [],
@@ -40,4 +40,32 @@ test('summarise counts repos per state', () => {
   });
   assert.deepEqual(summarise([report({ state: 'stale' })]).stale, 1);
   assert.equal(summarise([]).total, 0);
+});
+
+const DAY = 24 * 60 * 60 * 1000;
+const NOW = Date.UTC(2026, 11, 21);
+const branch = (over) => ({ name: 'feat', current: false, merged: false, gone: false, lastCommit: NOW - DAY, ...over });
+
+test('a branch is stale when merged, when its upstream is gone, or when old', () => {
+  assert.equal(staleReason(branch({ merged: true, gone: true }), { now: NOW }), 'merged');
+  assert.equal(staleReason(branch({ gone: true }), { now: NOW }), 'gone');
+  assert.equal(staleReason(branch({ lastCommit: NOW - 31 * DAY }), { now: NOW }), 'old');
+  assert.equal(staleReason(branch({ lastCommit: NOW - 29 * DAY }), { now: NOW }), null);
+  assert.equal(staleReason(branch({ lastCommit: NOW - 8 * DAY }), { now: NOW, staleDays: 7 }), 'old');
+  assert.equal(staleReason(branch(), { now: NOW }), null);
+});
+
+test('the current and default branches are never stale', () => {
+  const old = { merged: true, gone: true, lastCommit: NOW - 400 * DAY };
+  assert.equal(staleReason(branch({ ...old, current: true }), { now: NOW }), null);
+  assert.equal(staleReason(branch(old), { now: NOW, isDefault: true }), null);
+});
+
+test('the default branch comes from origin/HEAD, else main, else master', () => {
+  const names = (...list) => list.map((name) => ({ name }));
+  assert.deepEqual(defaultBranch({ originHead: 'refs/remotes/origin/develop', branches: names('main') }),
+    { name: 'develop', target: 'refs/remotes/origin/develop' });
+  assert.deepEqual(defaultBranch({ originHead: null, branches: names('master', 'main') }), { name: 'main', target: 'refs/heads/main' });
+  assert.deepEqual(defaultBranch({ originHead: null, branches: names('master') }), { name: 'master', target: 'refs/heads/master' });
+  assert.deepEqual(defaultBranch({ originHead: null, branches: names('trunk') }), { name: null, target: null });
 });
