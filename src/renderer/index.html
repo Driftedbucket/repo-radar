@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'">
+  <title>repo-radar</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand">
+      <h1>repo-radar</h1>
+      <p id="summary" aria-live="polite">Sweeping for repos</p>
+    </div>
+    <div class="tools">
+      <div class="search">
+        <input id="search" type="search" placeholder="Repo name or folder" aria-label="Find a repo by name or folder" autocomplete="off" spellcheck="false">
+        <kbd aria-hidden="true">/</kbd>
+      </div>
+      <button id="rescan" class="btn primary" type="button">Rescan</button>
+    </div>
+  </header>
+
+  <div class="deck">
+    <!-- Decoration: everything the scope shows is also in the list. -->
+    <aside class="scope-pane" aria-hidden="true">
+      <div class="scope-wrap">
+        <canvas id="scope"></canvas>
+      </div>
+    </aside>
+
+    <main id="main">
+      <div id="groups"></div>
+    </main>
+  </div>
+
+  <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+
+  <script src="view-helpers.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

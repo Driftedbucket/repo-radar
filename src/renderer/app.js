@@ -1,0 +1,22 @@
+// Ties the window together: state from the main process in, clicks and actions out.
+(function () {
+  const view = window.view;
+  const api = window.repoRadar;
+  const $ = (id) => document.getElementById(id);
+
+  let state = null;
+
+  function render() {
+    if (!state) return;
+    const summary = state.summary || view.summarise(state.repos);
+    $('summary').textContent = `${view.plural(summary.total, 'repo')} on the radar`;
+  }
+
+  function update(next) {
+    state = next;
+    render();
+  }
+
+  if (api.onState) api.onState(update);
+  api.getState().then((first) => { if (!state && first) update(first); });
+})();
