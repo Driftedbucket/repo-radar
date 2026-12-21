@@ -76,19 +76,23 @@ function createDailyReminder(dir) {
   });
 }
 
-// A pretend machine: the same repos every time, inspected slowly enough to watch them arrive.
+const DEMO_TICK_MS = 7000;
+
+// A pretend machine: inspected slowly enough to watch the repos arrive, and something changes
+// every few seconds so the radar has news to show.
 function createDemo() {
-  const { demoRepos } = require('../core/demo');
+  const world = require('../core/demo').createDemoWorld();
+  setInterval(() => { world.tick(); monitor.rescan(); }, DEMO_TICK_MS).unref();
   const core = loadCore();
   const demoRoot = process.platform === 'win32' ? 'C:\\Users\\you\\code' : '/home/you/code';
   const dir = path.join(os.tmpdir(), 'repo-radar-demo');
   fs.rmSync(dir, { recursive: true, force: true });
   settings = createSettings({ file: path.join(dir, 'settings.json'), defaultRoots: [demoRoot] });
   monitor = createMonitor({
-    discover: async () => demoRepos().map((r) => r.root),
+    discover: async () => world.repos().map((r) => r.root),
     inspect: async (root) => {
       await new Promise((r) => setTimeout(r, 120));
-      return demoRepos(Date.now()).find((r) => r.root === root);
+      return world.repos().find((r) => r.root === root);
     },
     summarise: core.summarise || (() => null),
     getSettings: settings.get,
