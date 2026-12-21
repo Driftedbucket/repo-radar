@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('fs');
 const path = require('path');
 const { findRepos } = require('../src/core/discover');
 const { makeTree, removeTree } = require('./helpers/tree');
@@ -51,4 +52,31 @@ test('the home folder is walked into but is never a repo itself', async (t) => {
   const repos = await findRepos([base], { home: base });
   assert.deepEqual(repos, [path.join(base, 'Documents', 'notes'), path.join(base, 'code', 'shop')].sort());
   assert.deepEqual(await findRepos([base], { home: path.join(base, 'elsewhere') }), [base]);
+});
+
+test('follows links and junctions without looping', async (t) => {
+  const base = makeTree(['real/shop/.git', 'elsewhere/api/.git', 'roots/']);
+  t.after(() => removeTree(base));
+  fs.symlinkSync(path.join(base, 'elsewhere'), path.join(base, 'real', 'linked'), 'junction');
+  fs.symlinkSync(base, path.join(base, 'real', 'loop'), 'junction');
+  fs.symlinkSync(path.join(base, 'nowhere'), path.join(base, 'real', 'broken'), 'junction');
+  const repos = await findRepos([path.join(base, 'real')], { maxDepth: 8 });
+  assert.deepEqual(repos, [path.join(base, 'elsewhere', 'api'), path.join(base, 'real', 'shop')].sort());
+});
+
+test('overlapping roots list each repo once, and reach as deep as the nearer root allows', async (t) => {
+  const base = makeTree(['a/b/c/d/.git', 'a/top/.git']);
+  t.after(() => removeTree(base));
+  const repos = await findRepos([base, path.join(base, 'a', 'b'), path.join(base, 'a')], { maxDepth: 2 });
+  assert.deepEqual(repos, [path.join(base, 'a', 'b', 'c', 'd'), path.join(base, 'a', 'top')].sort());
+});
+
+test('a folder that cannot be read is skipped quietly', async (t) => {
+  const base = makeTree(['ok/.git', 'locked/inner/.git']);
+  t.after(() => removeTree(base));
+  const fake = {
+    ...require('fs/promises'),
+    readdir: (dir, opts) => (dir.endsWith('locked') ? Promise.reject(Object.assign(new Error('EPERM'), { code: 'EPERM' })) : require('fs/promises').readdir(dir, opts)),
+  };
+  assert.deepEqual(await findRepos([base], { fs: fake }), [path.join(base, 'ok')]);
 });
