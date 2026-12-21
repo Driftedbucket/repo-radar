@@ -1,6 +1,6 @@
 // What opens under a repo's row: where it stands, the files it has changed, and its branches.
 (function () {
-  const { age, plural, fileStatus, trackText, staleText } = window.view;
+  const { age, plural, fileStatus, trackText, staleText, canPush } = window.view;
 
   function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -24,12 +24,44 @@
     return JSON.stringify({ ...repo, scannedAt: 0 });
   }
 
-  window.createDetail = function createDetail() {
+  window.createDetail = function createDetail(getRepo, onAction) {
     const node = el('div', 'detail');
+    const bar = el('div', 'actions');
     const facts = el('dl', 'facts');
     const files = el('section', 'files');
     const branches = el('section', 'branches');
-    node.append(facts, files, branches);
+    node.append(bar, facts, files, branches);
+
+    // Open the repo elsewhere, or sync it. Labels say exactly what happens.
+    const buttons = {};
+    const LABELS = { openFolder: 'Open folder', openEditor: 'Open in editor', openTerminal: 'Terminal', fetch: 'Fetch', push: 'Push' };
+    const BUSY = { fetch: 'Fetching', push: 'Pushing' };
+    for (const [kind, label] of Object.entries(LABELS)) {
+      const b = el('button', kind === 'push' ? 'btn push' : 'btn', label);
+      b.type = 'button';
+      b.addEventListener('click', () => onAction(kind, getRepo()));
+      buttons[kind] = b;
+      if (kind === 'fetch') bar.append(el('span', 'gap'));
+      bar.append(b);
+    }
+    const pushWhy = el('span', 'push-why');
+    bar.append(pushWhy);
+    const busy = new Set();
+
+    function drawActions(repo) {
+      const push = canPush(repo);
+      for (const [kind, b] of Object.entries(buttons)) {
+        const working = busy.has(kind);
+        b.textContent = working ? BUSY[kind] : LABELS[kind];
+        b.disabled = working || (kind === 'push' && !push.ok) || (kind === 'fetch' && !repo.remote);
+        b.setAttribute('aria-busy', working);
+      }
+      buttons.push.title = push.why;
+      buttons.push.setAttribute('aria-label', push.ok ? push.why : `Push, not available: ${push.why}`);
+      buttons.fetch.title = repo.remote ? `git fetch --prune from ${repo.remote}` : 'This repo has no remote';
+      // Say why push is off only when there is something waiting to go.
+      pushWhy.textContent = !push.ok && (repo.ahead || repo.unpushed) ? push.why : '';
+    }
     let drawn = '';
     let drawnHour = -1;
 
@@ -107,7 +139,11 @@
         drawFacts(repo, now);
         drawFiles(repo);
         drawBranches(repo, now);
-
+        drawActions(repo);
+      },
+      setBusy(kind, on) {
+        if (on) busy.add(kind); else busy.delete(kind);
+        drawActions(getRepo());
       },
     };
   };

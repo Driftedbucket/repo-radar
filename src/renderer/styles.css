@@ -318,3 +318,10 @@ main { overflow-y: auto; padding: 14px 24px 40px; scrollbar-color: #2c5c4b trans
 .toast strong { display: block; }
 .toast p { margin: 2px 0 0; overflow-wrap: anywhere; user-select: text; }
 .toast.bad { border-left-color: #d9473b; background: #ffe0da; color: #4d130e; }
+
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.actions .gap { width: 8px; }
+.actions .btn { padding: 5px 11px; font-size: 14px; }
+.btn.push:not(:disabled) { border-color: var(--unpushed); color: var(--unpushed); }
+.btn.push:not(:disabled):hover { background: var(--unpushed); color: #2b2205; }
+.push-why { color: var(--muted); font-size: 13px; }

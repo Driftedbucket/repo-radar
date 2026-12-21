@@ -8,7 +8,35 @@
   let state = null;
   let filter = 'all';
   const scope = window.createScope($('scope'));
-  const list = window.createList($('groups'));
+  const list = window.createList($('groups'), { onAction: act });
+
+  const DONE = {
+    openFolder: null, openEditor: null, openTerminal: null,
+    fetch: (r) => `Fetched ${r.name}`,
+    push: (r) => `Pushed ${r.name}`,
+  };
+  const FAILED = {
+    openFolder: (r) => `Could not open ${r.name}'s folder`,
+    openEditor: (r) => `Could not open ${r.name} in an editor`,
+    openTerminal: (r) => `Could not open a terminal in ${r.name}`,
+    fetch: (r) => `Could not fetch ${r.name}`,
+    push: (r) => `Could not push ${r.name}`,
+  };
+
+  // Every action goes by repo id. Opening things says nothing when it works: the new window is
+  // the answer. Fetch and push always report back.
+  async function act(kind, repo) {
+    list.setBusy(repo.id, kind, true);
+    try {
+      const result = await api[kind](repo.id);
+      if (result && result.ok === false) window.toast({ title: FAILED[kind](repo), text: result.message, bad: true });
+      else if (DONE[kind]) window.toast({ title: DONE[kind](repo), text: (result && result.message) || '' });
+    } catch (err) {
+      window.toast({ title: FAILED[kind](repo), text: view.cleanError(err), bad: true });
+    } finally {
+      list.setBusy(repo.id, kind, false);
+    }
+  }
 
   function render() {
     if (!state) return;
@@ -29,14 +57,13 @@
     verdict.textContent = query.trim()
       ? `No repo matches “${query.trim()}”. Try part of its name or folder.`
       : 'Nothing here right now.';
-    for (const item of $('legend').children) {
 
+    for (const item of $('legend').children) {
       const n = summary[item.dataset.state] || 0;
       item.querySelector('b').textContent = String(n);
       item.classList.toggle('none', !n);
       item.hidden = !n && item.dataset.state === 'error';
     }
-
   }
 
   // One chip per filter, with how many repos it would show.

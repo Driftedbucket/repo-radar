@@ -199,7 +199,14 @@
     return { ok: true, why: `Push ${plural(repo.ahead, 'commit')} to ${repo.upstream}` };
   }
 
-  const api = { DAY, STATES, NEEDS_YOU, summaryLine, fileStatus, staleText, trackText, canPush,
+  // Electron wraps errors from the main process in its own words. People need only the last part.
+  function cleanError(err) {
+    const text = String((err && err.message) || err || '');
+    if (/No handler registered/i.test(text)) return 'This version of repo-radar cannot do that yet.';
+    return text.replace(/^Error invoking remote method '[^']*': /, '').replace(/^(Error: )+/, '') || 'Something went wrong.';
+  }
+
+  const api = { DAY, STATES, NEEDS_YOU, summaryLine, fileStatus, staleText, trackText, canPush, cleanError,
 
  STATE_TITLES, BANDS, FILTERS, plural, age, wholeDays, summarise, hash, weight, placeBlip, glow, reason,
     inFilter, filterCounts, matches };

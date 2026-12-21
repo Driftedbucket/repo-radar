@@ -160,3 +160,11 @@ test('push is offered only for a clean fast-forward', () => {
   assert.equal(view.canPush({ ...ready, detached: true, branch: null }).ok, false);
   assert.equal(view.canPush({ ...ready, error: 'boom' }).ok, false);
 });
+
+test('errors from the main process lose Electron\'s wrapping', () => {
+  assert.equal(view.cleanError(new Error("Error invoking remote method 'repo:push': Error: rejected: non-fast-forward")), 'rejected: non-fast-forward');
+  assert.equal(view.cleanError(new Error("Error invoking remote method 'repo:fetch': Error: No handler registered for 'repo:fetch'")),
+    'This version of repo-radar cannot do that yet.');
+  assert.equal(view.cleanError('plain'), 'plain');
+  assert.equal(view.cleanError(null), 'Something went wrong.');
+});

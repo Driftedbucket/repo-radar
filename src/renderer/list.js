@@ -15,7 +15,7 @@
     if (node.textContent !== text) node.textContent = text;
   }
 
-  window.createList = function createList(container, { onHover = () => {} } = {}) {
+  window.createList = function createList(container, { onHover = () => {}, onAction = () => {} } = {}) {
     const rows = new Map();
     const groups = {};
     let loaded = false;
@@ -73,7 +73,7 @@
     function setOpen(item, open) {
       // Details are built the first time a row opens, and kept up to date after that.
       if (open && !item.detail) {
-        item.detail = window.createDetail();
+        item.detail = window.createDetail(() => item.repo, onAction);
         item.inner.append(item.detail.node);
         item.detail.update(item.repo, Date.now());
       }
@@ -147,6 +147,10 @@
       tick() {
         const now = Date.now();
         for (const item of rows.values()) setText(item.why, reason(item.repo, now));
+      },
+      setBusy(id, kind, on) {
+        const item = rows.get(id);
+        if (item && item.detail) item.detail.setBusy(kind, on);
       },
       hail(id, on) {
         const item = rows.get(id);
