@@ -121,4 +121,31 @@ function cleanRemote(url) {
   return text.replace(/[?#].*$/, '').replace(/\/+$/, '').replace(/\.git$/, '') || null;
 }
 
-module.exports = { parseStatus, parseRefs, parseConfig, cleanRemote, REF_FORMAT, MAX_FILES };
+// `git rev-list --parents --branches --not --remotes` prints every commit no remote has, one per
+// line with its parents. That one list answers for all branches: the commits a branch has that no
+// remote has are the ones reached from its tip without leaving the list, because a commit any
+// remote has takes all its ancestors with it.
+function parseRevList(text) {
+  const parents = new Map();
+  for (const line of text.split('\n')) {
+    const [oid, ...rest] = line.trim().split(' ');
+    if (oid) parents.set(oid, rest);
+  }
+  return parents;
+}
+
+function countUnpushed(parents, tip) {
+  const seen = new Set();
+  const todo = parents.has(tip) ? [tip] : [];
+  while (todo.length) {
+    const oid = todo.pop();
+    if (seen.has(oid)) continue;
+    seen.add(oid);
+    for (const p of parents.get(oid)) if (parents.has(p) && !seen.has(p)) todo.push(p);
+  }
+  return seen.size;
+}
+
+module.exports = {
+  parseStatus, parseRefs, parseConfig, cleanRemote, parseRevList, countUnpushed, REF_FORMAT, MAX_FILES,
+};

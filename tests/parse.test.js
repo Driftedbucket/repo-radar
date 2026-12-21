@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { parseStatus, parseRefs, parseConfig, cleanRemote } = require('../src/core/parse');
+const { parseStatus, parseRefs, parseConfig, cleanRemote, parseRevList, countUnpushed } = require('../src/core/parse');
 
 const H = '78981922613b2afb6025042ff6bd878ac1994e85';
 const z = (...records) => `${records.join('\0')}\0`;
@@ -124,4 +124,20 @@ test('no secret survives in any cleaned URL', () => {
   for (const url of ['https://x:SECRET@a.b/c', 'https://SECRET@a.b/c', 'https://a:b@SECRET@a.b/c', 'ssh://SECRET@a.b/c', 'SECRET@a.b:c/d', 'https://u:SEC/RET@a.b/c']) {
     assert.ok(!cleanRemote(url).includes('SECRET'), url);
   }
+});
+
+test('counts the unpushed commits of each branch from one list', () => {
+  // pushed <- a <- b (main)    a <- c <- m (feat, a merge of x)    x <- pushed2
+  const parents = parseRevList(['m c x', 'c a', 'x pushed2', 'b a', 'a pushed', ''].join('\n'));
+  assert.equal(parents.size, 5);
+  assert.equal(countUnpushed(parents, 'b'), 2);
+  assert.equal(countUnpushed(parents, 'm'), 4);
+  assert.equal(countUnpushed(parents, 'pushed'), 0);
+  assert.equal(countUnpushed(new Map(), 'b'), 0);
+});
+
+test('a long history is walked without recursion', () => {
+  const lines = [];
+  for (let i = 1; i <= 50_000; i++) lines.push(`c${i} c${i - 1}`);
+  assert.equal(countUnpushed(parseRevList(lines.join('\n')), 'c50000'), 50_000);
 });
