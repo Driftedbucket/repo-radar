@@ -1,11 +1,13 @@
 // The few things repo-radar does to a repo rather than only look at it. Repos are named by id and
 // looked up in the monitor's own list, so the window can never point git at another folder.
+const { redact } = require('./git');
+
 const ok = (message) => ({ ok: true, message });
 const fail = (message) => ({ ok: false, message });
 
 // git's own words are the clearest, but it prints hints after the error; the error line is the one.
 function gitError(err) {
-  const text = String((err && (err.stderr || err.message)) || err);
+  const text = redact((err && (err.stderr || err.message)) || err);
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const line = lines.find((l) => /^(fatal|error):/.test(l)) || lines[0] || 'git failed';
   return line.replace(/^(fatal|error):\s*/, '');

@@ -187,3 +187,10 @@ test('a branch or remote named like an option is passed to git after --', async 
   await a2.push('r1');
   assert.equal(w2.calls.at(-1), 'push -- --receive-pack=calc refs/heads/main:refs/heads/main');
 });
+
+test('a token in a remote URL never reaches the window in an error', async () => {
+  const err = Object.assign(new Error('x'), { stderr: "fatal: unable to access 'https://me:ghp_s3cret@github.com/me/shop.git/': Could not resolve host\n" });
+  const { actions } = setup({ answers: { 'fetch --prune': err } });
+  const result = await actions.fetch('r1');
+  assert.equal(result.message, "unable to access 'https://github.com/me/shop.git/': Could not resolve host");
+});

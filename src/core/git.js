@@ -21,11 +21,17 @@ function gitEnv(cwd, base = process.env) {
   };
 }
 
+// A user and password or token in a URL, as in https://me:ghp_x@github.com/me/shop. Recent git
+// leaves them out of its messages, but older git, ssh and credential helpers do not all.
+function redact(text) {
+  return String(text).replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/'"]*@/gi, '$1');
+}
+
 // Turns git's failures into short sentences for the window.
 function explain(err, stderr) {
   if (err.code === 'ENOENT') return 'git is not installed';
   if (err.killed || err.signal) return 'git took too long';
-  const text = String(stderr || err.message || '');
+  const text = redact(stderr || err.message || '');
   if (/dubious ownership/i.test(text)) return 'git refuses this folder: it belongs to another user (safe.directory)';
   if (/not a git repository/i.test(text)) return 'not a git repository';
   const line = text.split(/\r?\n/).find((l) => /^(fatal|error):/.test(l)) || text.split(/\r?\n/).find(Boolean) || 'git failed';
@@ -47,4 +53,4 @@ function createGit({ timeoutMs = 15_000, execFile = childProcess.execFile, bin =
   return { run };
 }
 
-module.exports = { createGit, gitEnv, explain };
+module.exports = { createGit, gitEnv, explain, redact };
