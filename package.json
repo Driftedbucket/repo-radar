@@ -30,6 +30,7 @@
       "src/**",
       "assets/*.png",
       "assets/*.ico",
+      "assets/*.svg",
       "package.json"
     ],
     "win": {
