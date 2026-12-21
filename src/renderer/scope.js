@@ -8,7 +8,7 @@
     { r: 1, label: 'clean' },
   ];
 
-  const { placeBlip, glow } = window.view;
+  const { placeBlip, glow, nearest, reason } = window.view;
   const TURN_MS = 4800;
   const FRAME_MS = 1000 / 30; // a scope does not need more, and the fan stays quiet
 
@@ -42,13 +42,15 @@
     }
   }
 
-  window.createScope = function createScope(canvas) {
+  window.createScope = function createScope(canvas, { tip, onHover = () => {}, onPick = () => {} } = {}) {
     const ctx = canvas.getContext('2d');
     const backdrop = document.createElement('canvas');
     let size = 0;
     let ratio = 1;
     let colours = {};
     let blips = [];
+    let hailed = null;
+    let pointed = null;
     let sweep = 0;
     let frame = 0;
     let last = 0;
@@ -147,6 +149,9 @@
       for (const blip of blips) {
         const x = c + Math.sin(blip.angle) * blip.r * R;
         const y = c - Math.cos(blip.angle) * blip.r * R;
+        blip.x = x;
+        blip.y = y;
+        if (blip.id === hailed) ring(x, y, s * 3.2, colours[blip.state]);
         const lit = glow(blip.angle, sweep, blip.state === 'clean' ? 0.35 : 0.5) * (blip.shown ? 1 : 0.18);
         if (lit > 0.7) halo(x, y, s * 4.5, colours[blip.state], (lit - 0.7) / 0.3);
         ctx.globalAlpha = lit;
@@ -154,6 +159,14 @@
         mark(ctx, blip.state, x, y, s);
         ctx.globalAlpha = 1;
       }
+    }
+
+    function ring(x, y, r, colour) {
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, TAU);
+      ctx.stroke();
     }
 
     function halo(x, y, r, colour, strength) {
@@ -202,16 +215,55 @@
 
     // Repos the list is not showing stay on the scope, faint, so the picture does not jump about.
     function sync(repos, visible) {
-      blips = repos.map((repo) => ({ id: repo.id, state: repo.state, shown: !visible || visible.has(repo.id), ...placeBlip(repo) }));
-
+      const old = new Map(blips.map((b) => [b.id, b]));
+      blips = repos.map((repo) => ({ ...old.get(repo.id), id: repo.id, repo, state: repo.state, shown: !visible || visible.has(repo.id), ...placeBlip(repo) }));
       draw();
     }
+
+    // Pointing at a blip names it; clicking finds it in the list.
+    function point(event) {
+      const box = canvas.getBoundingClientRect();
+      const x = event.clientX - box.left;
+      const y = event.clientY - box.top;
+      const hit = nearest(blips.filter((b) => b.x !== undefined), x, y, Math.max(10, size / 40));
+      const id = hit ? hit.id : null;
+      if (id !== pointed) {
+        if (pointed) onHover(pointed, false);
+        pointed = id;
+        if (id) onHover(id, true);
+      }
+      canvas.classList.toggle('pointing', Boolean(hit));
+      if (!tip) return;
+      tip.hidden = !hit;
+      if (!hit) return;
+      tip.firstElementChild.textContent = hit.repo.name;
+      tip.lastElementChild.textContent = reason(hit.repo, Date.now());
+      // Keep the label inside the scope: flip it to the left of blips on the right half.
+      tip.classList.toggle('left', hit.x > size * 0.55);
+      tip.style.left = `${hit.x}px`;
+      tip.style.top = `${hit.y}px`;
+    }
+    canvas.addEventListener('pointermove', point);
+    canvas.addEventListener('pointerleave', () => {
+      if (pointed) onHover(pointed, false);
+      pointed = null;
+      canvas.classList.remove('pointing');
+      if (tip) tip.hidden = true;
+    });
+    canvas.addEventListener('click', () => { if (pointed) onPick(pointed); });
 
     new ResizeObserver(layout).observe(canvas);
     document.fonts.ready.then(layout);
     start();
 
 
-    return { layout, sync };
+    return {
+      layout,
+      sync,
+      hail(id, on) {
+        hailed = on ? id : hailed === id ? null : hailed;
+        draw();
+      },
+    };
   };
 })();

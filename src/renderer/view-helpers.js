@@ -206,7 +206,18 @@
     return text.replace(/^Error invoking remote method '[^']*': /, '').replace(/^(Error: )+/, '') || 'Something went wrong.';
   }
 
-  const api = { DAY, STATES, NEEDS_YOU, summaryLine, fileStatus, staleText, trackText, canPush, cleanError,
+  // The blip under the pointer: the nearest one within reach, so small marks are easy to hit.
+  function nearest(points, x, y, reach) {
+    let best = null;
+    let bestD = reach * reach;
+    for (const p of points) {
+      const d = (p.x - x) ** 2 + (p.y - y) ** 2;
+      if (d <= bestD) { best = p; bestD = d; }
+    }
+    return best;
+  }
+
+  const api = { DAY, STATES, NEEDS_YOU, summaryLine, nearest, fileStatus, staleText, trackText, canPush, cleanError,
 
  STATE_TITLES, BANDS, FILTERS, plural, age, wholeDays, summarise, hash, weight, placeBlip, glow, reason,
     inFilter, filterCounts, matches };

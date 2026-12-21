@@ -7,8 +7,29 @@
   const search = $('search');
   let state = null;
   let filter = 'all';
-  const scope = window.createScope($('scope'));
-  const list = window.createList($('groups'), { onAction: act });
+  const scope = window.createScope($('scope'), {
+    tip: $('tip'),
+    onHover: hail,
+    onPick(id) {
+      // A blip the list is hiding brings everything back, so the row can be shown.
+      const repo = state && state.repos.find((r) => r.id === id);
+      if (repo && !(view.inFilter(repo, filter) && view.matches(repo, search.value))) {
+        filter = 'all';
+        search.value = '';
+        render();
+      }
+      list.show(id);
+    },
+  });
+  const list = window.createList($('groups'), { onAction: act, onHover: hail });
+
+  // Pointing at a row or a blip lights up both.
+  let hailed = null;
+  function hail(id, on) {
+    if (hailed !== null) for (const part of [list, scope]) part.hail(hailed, false);
+    hailed = on ? id : null;
+    if (on) for (const part of [list, scope]) part.hail(id, true);
+  }
 
   const DONE = {
     openFolder: null, openEditor: null, openTerminal: null,

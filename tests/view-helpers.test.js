@@ -168,3 +168,11 @@ test('errors from the main process lose Electron\'s wrapping', () => {
   assert.equal(view.cleanError('plain'), 'plain');
   assert.equal(view.cleanError(null), 'Something went wrong.');
 });
+
+test('the pointer picks the nearest blip within reach', () => {
+  const points = [{ id: 'a', x: 10, y: 10 }, { id: 'b', x: 20, y: 10 }];
+  assert.equal(view.nearest(points, 14, 10, 8).id, 'a');
+  assert.equal(view.nearest(points, 16, 11, 8).id, 'b');
+  assert.equal(view.nearest(points, 50, 50, 8), null);
+  assert.equal(view.nearest([], 0, 0, 8), null);
+});
