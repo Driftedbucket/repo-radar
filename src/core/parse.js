@@ -95,4 +95,30 @@ function parseConfig(text) {
   return values;
 }
 
-module.exports = { parseStatus, parseRefs, parseConfig, REF_FORMAT, MAX_FILES };
+// A remote URL fit to show on screen: no scheme, user, password, token, query or `.git`.
+// `https://me:ghp_x@github.com/me/shop.git` and `git@github.com:me/shop.git` both become
+// `github.com/me/shop`. Local paths stay as they are.
+function cleanRemote(url) {
+  if (!url || !url.trim()) return null;
+  let text = url.trim();
+  const scheme = /^([a-z][a-z0-9+.-]*):\/\/(.*)$/i.exec(text);
+  // scp-like `user@host:path`; `C:/x` and `C:\x` are Windows paths, not hosts.
+  const scp = !scheme && /^(?:[^@/\\\s]+@)?([^:/\\\s]{2,}):(.+)$/.exec(text);
+  if (scheme) {
+    const [, name, full] = scheme;
+    if (name.toLowerCase() === 'file') return full.replace(/^\/([a-z]:)/i, '$1');
+    // Cut at the last @ anywhere: a token with an unescaped / in it must not leak its tail.
+    const rest = full.slice(full.lastIndexOf('@') + 1);
+    const slash = rest.indexOf('/');
+    const authority = slash < 0 ? rest : rest.slice(0, slash);
+    const host = authority.replace(/:(22|80|443)$/, '');
+    text = host + (slash < 0 ? '' : rest.slice(slash));
+  } else if (scp) {
+    text = `${scp[1]}/${scp[2].replace(/^\/+/, '')}`;
+  } else {
+    return text;
+  }
+  return text.replace(/[?#].*$/, '').replace(/\/+$/, '').replace(/\.git$/, '') || null;
+}
+
+module.exports = { parseStatus, parseRefs, parseConfig, cleanRemote, REF_FORMAT, MAX_FILES };

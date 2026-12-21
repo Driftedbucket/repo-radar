@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { parseStatus, parseRefs, parseConfig } = require('../src/core/parse');
+const { parseStatus, parseRefs, parseConfig, cleanRemote } = require('../src/core/parse');
 
 const H = '78981922613b2afb6025042ff6bd878ac1994e85';
 const z = (...records) => `${records.join('\0')}\0`;
@@ -95,4 +95,33 @@ test('reads config entries printed with -z', () => {
   assert.equal(values.get('remote.origin.url'), 'https://github.com/me/shop.git');
   assert.equal(values.get('remote.backup.url'), 'D:/backup/shop');
   assert.equal(parseConfig('').size, 0);
+});
+
+test('remote URLs lose their credentials, scheme and .git', () => {
+  const cases = [
+    ['https://github.com/me/shop.git', 'github.com/me/shop'],
+    ['https://me:ghp_secretToken123@github.com/me/shop.git', 'github.com/me/shop'],
+    ['https://oauth2:glpat-xyz@gitlab.com/group/sub/shop', 'gitlab.com/group/sub/shop'],
+    ['https://user:p%40ss@host.example:8443/shop.git/', 'host.example:8443/shop'],
+    ['https://github.com/me/shop.git?token=abc', 'github.com/me/shop'],
+    ['http://dev.azure.com:443/org/proj/_git/shop', 'dev.azure.com/org/proj/_git/shop'],
+    ['git@github.com:me/shop.git', 'github.com/me/shop'],
+    ['ssh://git@github.com:22/me/shop.git', 'github.com/me/shop'],
+    ['ssh://git@git.example.com:2222/me/shop.git', 'git.example.com:2222/me/shop'],
+    ['github.com:me/shop.git', 'github.com/me/shop'],
+    ['C:/backup/shop.git', 'C:/backup/shop.git'],
+    ['D:\\backup\\shop', 'D:\\backup\\shop'],
+    ['/srv/git/shop.git', '/srv/git/shop.git'],
+    ['../shop.git', '../shop.git'],
+    ['file:///C:/backup/shop.git', 'C:/backup/shop.git'],
+  ];
+  for (const [url, expected] of cases) assert.equal(cleanRemote(url), expected, url);
+  assert.equal(cleanRemote(''), null);
+  assert.equal(cleanRemote(null), null);
+});
+
+test('no secret survives in any cleaned URL', () => {
+  for (const url of ['https://x:SECRET@a.b/c', 'https://SECRET@a.b/c', 'https://a:b@SECRET@a.b/c', 'ssh://SECRET@a.b/c', 'SECRET@a.b:c/d', 'https://u:SEC/RET@a.b/c']) {
+    assert.ok(!cleanRemote(url).includes('SECRET'), url);
+  }
 });
