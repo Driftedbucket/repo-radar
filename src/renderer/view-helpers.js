@@ -1,0 +1,257 @@
+// Pure helpers for the window. Loaded as a plain script in the page and with require() in tests.
+(function (root) {
+  const DAY = 86_400_000;
+
+  // The contract's order, most pressing first.
+  const STATES = ['error', 'conflicted', 'uncommitted', 'unpushed', 'behind', 'stale', 'clean'];
+
+  const STATE_TITLES = {
+    error: 'Could not read',
+    conflicted: 'Conflicts to resolve',
+    uncommitted: 'Uncommitted work',
+    unpushed: 'Not pushed',
+    behind: 'Behind their remote',
+    stale: 'Stale branches',
+    clean: 'Clean',
+  };
+
+  function plural(n, one, many = `${one}s`) {
+    return `${n} ${n === 1 ? one : many}`;
+  }
+
+  // "just now", "5 min ago", "3 h ago", "yesterday", "12 days ago", "3 months ago".
+  function age(then, now) {
+    if (!then) return '';
+    const minutes = Math.floor((now - then) / 60_000);
+    if (minutes < 1) return 'just now';
+    if (minutes < 60) return `${minutes} min ago`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours} h ago`;
+    const days = Math.floor(hours / 24);
+    if (days === 1) return 'yesterday';
+    if (days < 60) return `${days} days ago`;
+    const months = Math.floor(days / 30);
+    if (months < 12) return `${months} months ago`;
+    const years = Math.floor(days / 365);
+    return years === 1 ? 'a year ago' : `${years} years ago`;
+  }
+
+  const wholeDays = (then, now) => Math.max(0, Math.floor((now - then) / DAY));
+
+  // Counts by state. The main process sends one, but a window should not break without it.
+  function summarise(repos) {
+    const out = { total: repos.length };
+    for (const s of STATES) out[s] = 0;
+    for (const r of repos) if (r.state in out) out[r.state] += 1;
+    return out;
+  }
+
+  // A steady number from a name, so a repo keeps its bearing on the scope between runs.
+  function hash(text) {
+    let h = 2166136261;
+    for (const c of String(text)) h = Math.imul(h ^ c.codePointAt(0), 16777619);
+    return (h ^ (h >>> 15)) >>> 0;
+  }
+
+  // How far from the centre each state lives, as a share of the scope's radius. The nearer the
+  // middle, the sooner it needs you. The scope draws its rings on the same edges.
+  const BANDS = {
+    error: [0.1, 0.24],
+    conflicted: [0.06, 0.2],
+    uncommitted: [0.18, 0.38],
+    unpushed: [0.44, 0.62],
+    behind: [0.46, 0.63],
+    stale: [0.69, 0.82],
+    clean: [0.88, 0.96],
+  };
+
+  // How much work is at risk, 0 to 1, used to pull a blip towards the inner edge of its band.
+  function weight(repo) {
+    const c = repo.changes || {};
+    if (repo.state === 'conflicted') return Math.min(1, (c.conflicted || 0) / 6);
+    if (repo.state === 'uncommitted') return Math.min(1, ((c.staged || 0) + (c.unstaged || 0) + (c.untracked || 0)) / 25);
+    if (repo.state === 'unpushed') return Math.min(1, (repo.unpushed || repo.ahead || 0) / 20);
+    if (repo.state === 'behind') return Math.min(1, (repo.behind || 0) / 20);
+    if (repo.state === 'stale') return Math.min(1, (repo.branches || []).filter((b) => b.stale).length / 8);
+    return 0;
+  }
+
+  // Bearing in radians clockwise from north, and distance from the centre from 0 to 1.
+  function placeBlip(repo) {
+    const h = hash(repo.id);
+    const [lo, hi] = BANDS[repo.state] || BANDS.clean;
+    const jitter = ((h >>> 12) % 1000) / 1000; // spreads blips of equal weight across the band
+    const r = hi - (hi - lo) * (0.65 * weight(repo) + 0.35 * jitter);
+    return { angle: ((h % 3600) / 3600) * Math.PI * 2, r };
+  }
+
+  // Phosphor afterglow: a blip flares as the sweep crosses it, then fades over most of a turn
+  // to a floor that keeps it findable. Both angles in radians, clockwise from north.
+  function glow(blipAngle, sweepAngle, floor = 0.3) {
+    const TAU = Math.PI * 2;
+    const behind = (((sweepAngle - blipAngle) % TAU) + TAU) % TAU;
+    return floor + (1 - floor) * Math.exp(-behind / 1.4);
+  }
+
+  // Why a repo is on the radar, in one short line.
+  function reason(repo, now) {
+    const c = repo.changes || {};
+    const unpushed = repo.unpushed || repo.ahead || 0;
+    const notPushed = () => (repo.remote ? `${plural(unpushed, 'commit')} not pushed` : `${plural(unpushed, 'commit')} and no remote`);
+    switch (repo.state) {
+      case 'error':
+        return repo.error || 'Could not read this repo';
+      case 'conflicted':
+        return `${plural(c.conflicted, 'file')} in conflict${repo.branch ? ` on ${repo.branch}` : ''}`;
+      case 'uncommitted': {
+        const parts = [];
+        if (c.unstaged) parts.push(`${c.unstaged} changed`);
+        if (c.staged) parts.push(`${c.staged} staged`);
+        if (c.untracked) parts.push(`${c.untracked} untracked`);
+        const line = parts.length ? parts.join(', ') : 'Uncommitted changes';
+        return unpushed ? `${line}, ${notPushed()}` : line;
+      }
+      case 'unpushed':
+        return notPushed();
+      case 'behind':
+        return `${plural(repo.behind, 'commit')} behind ${repo.upstream || 'its remote'}`;
+      case 'stale':
+        return plural((repo.branches || []).filter((b) => b.stale).length, 'stale branch', 'stale branches');
+      default:
+        return repo.lastCommit ? `Last commit ${age(repo.lastCommit, now)}` : 'No commits yet';
+    }
+  }
+
+  // Filters look at the facts, not only the one-word state: a repo with uncommitted files and
+  // unpushed commits shows under both.
+  const FILTERS = [
+    { id: 'attention', label: 'Needs attention', test: (r) => ['error', 'conflicted', 'uncommitted', 'unpushed', 'behind'].includes(r.state) },
+    { id: 'uncommitted', label: 'Uncommitted', test: (r) => { const c = r.changes || {}; return (c.conflicted || 0) + (c.staged || 0) + (c.unstaged || 0) + (c.untracked || 0) > 0; } },
+    { id: 'unpushed', label: 'Unpushed', test: (r) => (r.unpushed || 0) > 0 || (r.ahead || 0) > 0 },
+    { id: 'stale', label: 'Stale', test: (r) => (r.branches || []).some((b) => b.stale) },
+    { id: 'clean', label: 'Clean', test: (r) => r.state === 'clean' },
+    { id: 'all', label: 'All', test: () => true },
+  ];
+
+  function inFilter(repo, id) {
+    const f = FILTERS.find((x) => x.id === id) || FILTERS[FILTERS.length - 1];
+    return f.test(repo);
+  }
+
+  function filterCounts(repos) {
+    const out = {};
+    for (const f of FILTERS) out[f.id] = repos.filter(f.test).length;
+    return out;
+  }
+
+  // Search finds a repo by its name, folder, remote or current branch. Slashes match either way.
+  function matches(repo, query) {
+    const q = query.trim().toLowerCase().replace(/\\/g, '/');
+    if (!q) return true;
+    return [repo.name, repo.root, repo.remote, repo.branch]
+      .some((t) => t && t.toLowerCase().replace(/\\/g, '/').includes(q));
+  }
+
+  const NEEDS_YOU = ['error', 'conflicted', 'uncommitted', 'unpushed', 'behind'];
+
+  // The masthead line: what needs you, what is fine, and how fresh the picture is.
+  function summaryLine(summary, { lastScan = null, scanning = false, progress = null, now = Date.now() } = {}) {
+    const sweep = scanning
+      ? (progress && progress.total ? `scanning ${progress.done} of ${progress.total}` : 'scanning')
+      : lastScan ? `scanned ${age(lastScan, now)}` : '';
+    if (!summary.total) return scanning ? 'Sweeping for repos' : ['No repos found yet', sweep].filter(Boolean).join(' · ');
+    const need = NEEDS_YOU.reduce((n, s) => n + (summary[s] || 0), 0);
+    const parts = [need ? `${plural(need, 'repo')} ${need === 1 ? 'needs' : 'need'} you` : 'Nothing needs you'];
+    if (summary.stale) parts.push(`${summary.stale} with stale branches`);
+    parts.push(`${summary.clean || 0} clean`);
+    if (sweep) parts.push(sweep);
+    return parts.join(' · ');
+  }
+
+  const FILE_STATUS = { M: 'modified', A: 'added', D: 'deleted', R: 'renamed', U: 'in conflict', '?': 'untracked' };
+  const fileStatus = (letter) => FILE_STATUS[letter] || 'changed';
+
+  // Why a branch counts as stale, in words.
+  function staleText(branch, now) {
+    if (branch.staleReason === 'merged') return 'merged';
+    if (branch.staleReason === 'gone') return 'upstream gone';
+    if (branch.staleReason === 'old') return `no commits for ${wholeDays(branch.lastCommit, now)} days`;
+    return '';
+  }
+
+  // Where a branch stands against its upstream.
+  function trackText({ upstream, ahead = 0, behind = 0, gone = false }) {
+    if (gone) return 'upstream gone';
+    if (!upstream) return 'not on any remote';
+    const parts = [];
+    if (ahead) parts.push(`${ahead} ahead`);
+    if (behind) parts.push(`${behind} behind`);
+    return parts.length ? `${parts.join(', ')} of ${upstream}` : `up to date with ${upstream}`;
+  }
+
+  // Push is offered only when it is a plain fast-forward of the current branch.
+  function canPush(repo) {
+    if (repo.error) return { ok: false, why: 'This repo could not be read' };
+    if (repo.detached || !repo.branch) return { ok: false, why: 'No branch is checked out' };
+    if (!repo.upstream) return { ok: false, why: `${repo.branch} has no upstream to push to` };
+    if (repo.behind > 0) return { ok: false, why: `Pull first: ${repo.branch} is ${plural(repo.behind, 'commit')} behind` };
+    if (!(repo.ahead > 0)) return { ok: false, why: 'Nothing to push' };
+    return { ok: true, why: `Push ${plural(repo.ahead, 'commit')} to ${repo.upstream}` };
+  }
+
+  // Electron wraps errors from the main process in its own words. People need only the last part.
+  function cleanError(err) {
+    const text = String((err && err.message) || err || '');
+    if (/No handler registered/i.test(text)) return 'This version of repo-radar cannot do that yet.';
+    return text.replace(/^Error invoking remote method '[^']*': /, '').replace(/^(Error: )+/, '') || 'Something went wrong.';
+  }
+
+  // The blip under the pointer: the nearest one within reach, so small marks are easy to hit.
+  function nearest(points, x, y, reach) {
+    let best = null;
+    let bestD = reach * reach;
+    for (const p of points) {
+      const d = (p.x - x) ** 2 + (p.y - y) ** 2;
+      if (d <= bestD) { best = p; bestD = d; }
+    }
+    return best;
+  }
+
+  // Repos that started needing you since the last picture: new ones in trouble, and ones whose
+  // state got more pressing. Nothing pings on the first picture, or when things calm down.
+  function newProblems(before, after) {
+    if (!before) return [];
+    const was = new Map(before.map((r) => [r.id, STATES.indexOf(r.state)]));
+    return after.filter((r) => {
+      if (!NEEDS_YOU.includes(r.state)) return false;
+      const old = was.get(r.id);
+      return old === undefined || STATES.indexOf(r.state) < old;
+    }).map((r) => r.id);
+  }
+
+  // What an empty window should say, and offer, before there is any repo to show.
+  function emptyState(state) {
+    if (!state || state.repos.length) return null;
+    const roots = (state.settings && state.settings.roots) || [];
+    if (!roots.length) {
+      return { kind: 'noroots', title: 'Choose a folder to sweep',
+        text: 'repo-radar has no folders to look in yet. Add the one where you keep your code.', actions: ['addRoot'] };
+    }
+    if (state.scanning) {
+      return { kind: 'scanning', title: 'Sweeping your folders', text: 'Repos show up here as they are found.', actions: [] };
+    }
+    return { kind: 'norepos', title: 'No git repos found',
+      text: `Nothing in ${roots.join(', ')} has a .git folder. Add another folder, or rescan if you just cloned something.`,
+      actions: ['addRoot', 'rescan'] };
+  }
+
+  const api = { DAY, STATES, NEEDS_YOU, summaryLine, nearest, newProblems, emptyState, fileStatus, staleText, trackText, canPush, cleanError,
+
+ STATE_TITLES, BANDS, FILTERS, plural, age, wholeDays, summarise, hash, weight, placeBlip, glow, reason,
+    inFilter, filterCounts, matches };
+
+
+
+  if (typeof module !== 'undefined') module.exports = api;
+  else root.view = api;
+})(globalThis);

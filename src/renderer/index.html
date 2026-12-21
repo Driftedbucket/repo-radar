@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'">
+  <title>repo-radar</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand">
+      <h1>repo-radar</h1>
+      <p id="summary" aria-live="polite">Sweeping for repos</p>
+    </div>
+    <div class="tools">
+      <div class="search">
+        <input id="search" type="search" placeholder="Repo name or folder" aria-label="Find a repo by name or folder" autocomplete="off" spellcheck="false">
+        <kbd aria-hidden="true">/</kbd>
+      </div>
+      <button id="rescan" class="btn primary" type="button">Rescan</button>
+      <button id="open-settings" class="btn" type="button">Settings</button>
+    </div>
+  </header>
+
+  <div class="deck">
+    <!-- Decoration: everything the scope shows is also in the list. -->
+    <aside class="scope-pane" aria-hidden="true">
+      <div class="scope-wrap">
+        <canvas id="scope"></canvas>
+        <div id="tip" class="tip" hidden><strong></strong><span></span></div>
+        <p id="scan-read" class="scan-read" hidden></p>
+      </div>
+      <ul id="legend" class="legend">
+        <li data-state="conflicted"><i class="mark conflicted"></i>Conflicts <b></b></li>
+        <li data-state="uncommitted"><i class="mark uncommitted"></i>Uncommitted <b></b></li>
+        <li data-state="unpushed"><i class="mark unpushed"></i>Unpushed <b></b></li>
+        <li data-state="behind"><i class="mark behind"></i>Behind <b></b></li>
+        <li data-state="stale"><i class="mark stale"></i>Stale <b></b></li>
+        <li data-state="clean"><i class="mark clean"></i>Clean <b></b></li>
+        <li data-state="error"><i class="mark error"></i>Unreadable <b></b></li>
+      </ul>
+
+    </aside>
+
+    <main id="main">
+      <div id="chips" class="chips" role="group" aria-label="Show repos"></div>
+      <p id="verdict" class="verdict" aria-live="polite" hidden></p>
+      <section id="empty" class="empty" hidden>
+        <h2></h2>
+        <p></p>
+        <div class="empty-actions">
+          <button class="btn primary" type="button" data-act="addRoot">Add folder</button>
+          <button class="btn" type="button" data-act="rescan">Rescan</button>
+        </div>
+      </section>
+      <div id="groups"></div>
+
+    </main>
+  </div>
+
+  <dialog id="settings" class="settings" aria-labelledby="settings-title">
+    <div class="settings-head">
+      <h2 id="settings-title">Settings</h2>
+      <button class="btn close" type="button">Done</button>
+    </div>
+    <section>
+      <h3>Folders to sweep</h3>
+      <p class="hint">repo-radar looks for git repos up to four folders deep inside each of these.</p>
+      <ul class="roots"></ul>
+      <p class="roots-empty hint">No folders yet. Add the one where you keep your code.</p>
+      <button class="btn add-root" type="button">Add folder</button>
+    </section>
+    <section>
+      <h3><label for="stale-days">Stale branches</label></h3>
+      <p class="hint">A branch that is not checked out counts as stale once it is merged, its upstream is gone, or it has had no commits for this long.</p>
+      <p class="days"><input id="stale-days" type="number" min="1" max="3650" step="1" inputmode="numeric"> days</p>
+    </section>
+  </dialog>
+
+  <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+
+  <script src="view-helpers.js"></script>
+  <script src="toasts.js"></script>
+  <script src="scope.js"></script>
+  <script src="detail.js"></script>
+  <script src="list.js"></script>
+  <script src="settings.js"></script>
+
+
+  <script src="app.js"></script>
+</body>
+</html>
