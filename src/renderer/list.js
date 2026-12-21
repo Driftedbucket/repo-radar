@@ -167,10 +167,6 @@
         return first;
       },
       render,
-      tick() {
-        const now = Date.now();
-        for (const item of rows.values()) setText(item.why, reason(item.repo, now));
-      },
       setBusy(id, kind, on) {
         const item = rows.get(id);
         if (item && item.detail) item.detail.setBusy(kind, on);
