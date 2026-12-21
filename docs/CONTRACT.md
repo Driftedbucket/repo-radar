@@ -54,7 +54,7 @@ home folder itself is never a repo, and the walk does not go into a repo's own s
   },
   stashes: 0,
   branches: [Branch],          // local branches, current first, then newest first
-  unpushed: 0,                 // commits on local branches that no remote has
+  unpushed: 0,                 // commits on local branches (or a detached HEAD) that no remote has
   lastCommit: 1734567890000 | null,   // ms, newest commit on any local branch
   state: 'uncommitted',        // see below
   error: null | 'not a git repository' | ...,
