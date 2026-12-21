@@ -8,7 +8,9 @@
     { r: 1, label: 'clean' },
   ];
 
-  const { placeBlip } = window.view;
+  const { placeBlip, glow } = window.view;
+  const TURN_MS = 4800;
+  const FRAME_MS = 1000 / 30; // a scope does not need more, and the fan stays quiet
 
   // Colour is never the only clue: every state has its own mark too.
   function mark(g, state, x, y, s) {
@@ -47,11 +49,16 @@
     let ratio = 1;
     let colours = {};
     let blips = [];
+    let sweep = 0;
+    let frame = 0;
+    let last = 0;
 
     // The parts that never move are drawn once per resize and copied in every frame.
     function drawBackdrop() {
       backdrop.width = canvas.width;
       backdrop.height = canvas.height;
+      if (size < 80) return;
+
       const g = backdrop.getContext('2d');
       const c = size / 2;
       const R = c - 26;
@@ -127,6 +134,7 @@
     }
 
     function draw() {
+      if (size < 80) return; // not laid out yet, or squeezed out of sight
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(backdrop, 0, 0);
@@ -134,12 +142,61 @@
       const c = size / 2;
       const R = c - 26;
       const s = Math.max(3.5, size / 110);
+      drawSweep(c, R);
       for (const blip of blips) {
         const x = c + Math.sin(blip.angle) * blip.r * R;
         const y = c - Math.cos(blip.angle) * blip.r * R;
+        const lit = glow(blip.angle, sweep, blip.state === 'clean' ? 0.35 : 0.5);
+        if (lit > 0.7) halo(x, y, s * 4.5, colours[blip.state], (lit - 0.7) / 0.3);
+        ctx.globalAlpha = lit;
         ctx.fillStyle = ctx.strokeStyle = colours[blip.state];
         mark(ctx, blip.state, x, y, s);
+        ctx.globalAlpha = 1;
       }
+    }
+
+    function halo(x, y, r, colour, strength) {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, colour);
+      g.addColorStop(1, 'transparent');
+      ctx.globalAlpha = 0.45 * strength;
+      ctx.fillStyle = g;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      ctx.globalAlpha = 1;
+    }
+
+    // A fading wedge behind a bright leading edge. Canvas angles start east, the scope's north.
+    function drawSweep(c, R) {
+      const a = sweep - Math.PI / 2;
+      const trail = 1.1;
+      const wedge = ctx.createConicGradient(a - trail, c, c);
+      wedge.addColorStop(0, 'rgb(143 240 180 / 0)');
+      wedge.addColorStop(trail / TAU, 'rgb(143 240 180 / .26)');
+      wedge.addColorStop(trail / TAU + 0.0001, 'rgb(143 240 180 / 0)');
+      ctx.fillStyle = wedge;
+      ctx.beginPath();
+      ctx.moveTo(c, c);
+      ctx.arc(c, c, R, a - trail, a);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgb(180 255 210 / .85)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(c, c);
+      ctx.lineTo(c + Math.cos(a) * R, c + Math.sin(a) * R);
+      ctx.stroke();
+    }
+
+    function tick(time) {
+      frame = requestAnimationFrame(tick);
+      if (time - last < FRAME_MS) return;
+      sweep = ((time % TURN_MS) / TURN_MS) * TAU;
+      last = time;
+      draw();
+    }
+
+    function start() {
+      if (!frame) frame = requestAnimationFrame(tick);
     }
 
     function sync(repos) {
@@ -149,6 +206,8 @@
 
     new ResizeObserver(layout).observe(canvas);
     document.fonts.ready.then(layout);
+    start();
+
 
     return { layout, sync };
   };

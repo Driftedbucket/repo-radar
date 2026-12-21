@@ -64,3 +64,13 @@ test('urgent states sit nearer the centre than calm ones', () => {
   assert.ok(mid('unpushed') < mid('stale'));
   assert.ok(mid('stale') < mid('clean'));
 });
+
+test('blips flare as the sweep passes and fade to a floor', () => {
+  assert.equal(view.glow(1, 1), 1);
+  assert.ok(view.glow(1, 1.5) < 1);
+  assert.ok(view.glow(1, 1.5) > view.glow(1, 3));
+  // Just ahead of the sweep is the darkest it gets, but never gone.
+  const ahead = view.glow(1, 0.99, 0.3);
+  assert.ok(ahead >= 0.3 && ahead < 0.32);
+  assert.equal(view.glow(1, 1 + Math.PI * 2), 1);
+});

@@ -85,7 +85,16 @@
     return { angle: ((h % 3600) / 3600) * Math.PI * 2, r };
   }
 
-  const api = { DAY, STATES, STATE_TITLES, BANDS, plural, age, wholeDays, summarise, hash, weight, placeBlip };
+  // Phosphor afterglow: a blip flares as the sweep crosses it, then fades over most of a turn
+  // to a floor that keeps it findable. Both angles in radians, clockwise from north.
+  function glow(blipAngle, sweepAngle, floor = 0.3) {
+    const TAU = Math.PI * 2;
+    const behind = (((sweepAngle - blipAngle) % TAU) + TAU) % TAU;
+    return floor + (1 - floor) * Math.exp(-behind / 1.4);
+  }
+
+  const api = { DAY, STATES, STATE_TITLES, BANDS, plural, age, wholeDays, summarise, hash, weight, placeBlip, glow };
+
   if (typeof module !== 'undefined') module.exports = api;
   else root.view = api;
 })(globalThis);
