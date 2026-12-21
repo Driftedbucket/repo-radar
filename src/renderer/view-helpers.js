@@ -53,26 +53,37 @@
     return (h ^ (h >>> 15)) >>> 0;
   }
 
+  // The scope's rings, as a share of its radius, and what lives inside each. Their names are
+  // written on the ring lines, so the bands below leave a clear lane either side of every ring.
+  const RINGS = [
+    { r: 0.4, label: 'work in progress' },
+    { r: 0.66, label: 'to push or pull' },
+    { r: 0.85, label: 'stale branches' },
+    { r: 1, label: 'clean' },
+  ];
+
   // How far from the centre each state lives, as a share of the scope's radius. The nearer the
-  // middle, the sooner it needs you. The scope draws its rings on the same edges.
+  // middle, the sooner it needs you.
   const BANDS = {
-    error: [0.1, 0.24],
-    conflicted: [0.06, 0.2],
-    uncommitted: [0.18, 0.38],
-    unpushed: [0.44, 0.62],
-    behind: [0.46, 0.63],
-    stale: [0.69, 0.82],
-    clean: [0.88, 0.96],
+    error: [0.08, 0.2],
+    conflicted: [0.05, 0.17],
+    uncommitted: [0.13, 0.345],
+    unpushed: [0.465, 0.6],
+    behind: [0.47, 0.605],
+    stale: [0.725, 0.79],
+    clean: [0.91, 0.945],
   };
 
   // How much work is at risk, 0 to 1, used to pull a blip towards the inner edge of its band.
+  // Counted on a log scale: 1016 changed files should sit deeper than 30, not at the same spot.
+  const towards = (n, many) => Math.min(1, Math.log1p(Math.max(0, n)) / Math.log1p(many));
   function weight(repo) {
     const c = repo.changes || {};
-    if (repo.state === 'conflicted') return Math.min(1, (c.conflicted || 0) / 6);
-    if (repo.state === 'uncommitted') return Math.min(1, ((c.staged || 0) + (c.unstaged || 0) + (c.untracked || 0)) / 25);
-    if (repo.state === 'unpushed') return Math.min(1, (repo.unpushed || repo.ahead || 0) / 20);
-    if (repo.state === 'behind') return Math.min(1, (repo.behind || 0) / 20);
-    if (repo.state === 'stale') return Math.min(1, (repo.branches || []).filter((b) => b.stale).length / 8);
+    if (repo.state === 'conflicted') return towards(c.conflicted || 0, 12);
+    if (repo.state === 'uncommitted') return towards((c.staged || 0) + (c.unstaged || 0) + (c.untracked || 0), 1000);
+    if (repo.state === 'unpushed') return towards(repo.unpushed || repo.ahead || 0, 50);
+    if (repo.state === 'behind') return towards(repo.behind || 0, 50);
+    if (repo.state === 'stale') return towards((repo.branches || []).filter((b) => b.stale).length, 12);
     return 0;
   }
 
@@ -81,8 +92,54 @@
     const h = hash(repo.id);
     const [lo, hi] = BANDS[repo.state] || BANDS.clean;
     const jitter = ((h >>> 12) % 1000) / 1000; // spreads blips of equal weight across the band
-    const r = hi - (hi - lo) * (0.65 * weight(repo) + 0.35 * jitter);
+    const r = hi - (hi - lo) * (0.5 * weight(repo) + 0.5 * jitter);
     return { angle: ((h % 3600) / 3600) * Math.PI * 2, r };
+  }
+
+  // Blips that would sit on each other are pushed apart, each staying inside its own band.
+  // Works on the unit scope; `gap` is the closest two blips may be, as a share of the radius.
+  // The same repos always come out in the same places, whatever order they arrive in.
+  function spreadBlips(placed, gap = 0.055, rounds = 60) {
+    const TAU = Math.PI * 2;
+    const pts = placed.map((b, i) => {
+      const [lo, hi] = BANDS[b.state] || BANDS.clean;
+      return { i, id: String(b.id), lo, hi, x: Math.sin(b.angle) * b.r, y: -Math.cos(b.angle) * b.r };
+    }).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : a.i - b.i));
+    for (let round = 0; round < rounds; round++) {
+      let crowded = false;
+      for (let m = 0; m < pts.length; m++) {
+        for (let n = m + 1; n < pts.length; n++) {
+          const a = pts[m];
+          const b = pts[n];
+          let dx = b.x - a.x;
+          let dy = b.y - a.y;
+          const d = Math.hypot(dx, dy);
+          if (d >= gap) continue;
+          crowded = true;
+          a.moved = b.moved = true;
+          if (d < 1e-9) { // the same spot: part them along a bearing of their own
+            const t = (hash(a.id + b.id) % 3600) / 3600 * TAU;
+            dx = Math.cos(t); dy = Math.sin(t);
+          } else { dx /= d; dy /= d; }
+          const push = (gap - d) / 2;
+          a.x -= dx * push; a.y -= dy * push;
+          b.x += dx * push; b.y += dy * push;
+        }
+      }
+      for (const p of pts) { // back inside the band
+        const r = Math.hypot(p.x, p.y) || 1e-9;
+        const k = Math.min(p.hi, Math.max(p.lo, r)) / r;
+        p.x *= k; p.y *= k;
+      }
+      if (!crowded) break;
+    }
+    const out = placed.map((b) => ({ ...b }));
+    for (const p of pts) {
+      if (!p.moved) continue; // untouched blips keep their exact place
+      out[p.i].r = Math.hypot(p.x, p.y);
+      out[p.i].angle = (Math.atan2(p.x, -p.y) + TAU) % TAU;
+    }
+    return out;
   }
 
   // Phosphor afterglow: a blip flares as the sweep crosses it, then fades over most of a turn
@@ -125,12 +182,12 @@
   // Filters look at the facts, not only the one-word state: a repo with uncommitted files and
   // unpushed commits shows under both.
   const FILTERS = [
-    { id: 'attention', label: 'Needs attention', test: (r) => ['error', 'conflicted', 'uncommitted', 'unpushed', 'behind'].includes(r.state) },
-    { id: 'uncommitted', label: 'Uncommitted', test: (r) => { const c = r.changes || {}; return (c.conflicted || 0) + (c.staged || 0) + (c.unstaged || 0) + (c.untracked || 0) > 0; } },
-    { id: 'unpushed', label: 'Unpushed', test: (r) => (r.unpushed || 0) > 0 || (r.ahead || 0) > 0 },
-    { id: 'stale', label: 'Stale', test: (r) => (r.branches || []).some((b) => b.stale) },
-    { id: 'clean', label: 'Clean', test: (r) => r.state === 'clean' },
-    { id: 'all', label: 'All', test: () => true },
+    { id: 'attention', label: 'Needs attention', hint: 'Repos that could not be read, or have conflicts, uncommitted work, unpushed commits or commits to pull', test: (r) => ['error', 'conflicted', 'uncommitted', 'unpushed', 'behind'].includes(r.state) },
+    { id: 'uncommitted', label: 'Uncommitted', hint: 'Every repo with uncommitted files, even if it has a more pressing problem too', test: (r) => { const c = r.changes || {}; return (c.conflicted || 0) + (c.staged || 0) + (c.unstaged || 0) + (c.untracked || 0) > 0; } },
+    { id: 'unpushed', label: 'Unpushed', hint: 'Every repo with commits that are not pushed, on any branch', test: (r) => (r.unpushed || 0) > 0 || (r.ahead || 0) > 0 },
+    { id: 'stale', label: 'Stale', hint: 'Every repo with at least one stale branch', test: (r) => (r.branches || []).some((b) => b.stale) },
+    { id: 'clean', label: 'Clean', hint: 'Repos with nothing to do', test: (r) => r.state === 'clean' },
+    { id: 'all', label: 'All', hint: 'Every repo found', test: () => true },
   ];
 
   function inFilter(repo, id) {
@@ -150,6 +207,30 @@
     if (!q) return true;
     return [repo.name, repo.root, repo.remote, repo.branch]
       .some((t) => t && t.toLowerCase().replace(/\\/g, '/').includes(q));
+  }
+
+  // A repo's folder, short enough for a list row: inside your home folder it starts with ~,
+  // inside a swept folder it starts with that folder's name. The start is kept; the end is the
+  // repo's own name, already on the line above.
+  function shortPlace(root, { home = '', roots = [] } = {}) {
+    if (!root) return '';
+    const windows = /^[a-z]:[\\/]|\\/i.test(root);
+    const norm = (p) => { const t = p.replace(/[\\/]+$/, '').replace(/\\/g, '/'); return windows ? t.toLowerCase() : t; };
+    const sep = root.includes('\\') ? '\\' : '/';
+    const inside = (base) => {
+      if (!base) return null;
+      const b = norm(base);
+      const p = norm(root);
+      return p.startsWith(`${b}/`) ? root.slice(base.replace(/[\\/]+$/, '').length + 1) : null;
+    };
+    const fromHome = inside(home);
+    if (fromHome !== null) return `~${sep}${fromHome}`;
+    const base = [...roots].sort((a, b) => b.length - a.length).find((r) => inside(r) !== null);
+    if (base) {
+      const name = base.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || base;
+      return `${name}${sep}${inside(base)}`;
+    }
+    return root;
   }
 
   const NEEDS_YOU = ['error', 'conflicted', 'uncommitted', 'unpushed', 'behind'];
@@ -179,14 +260,17 @@
     return '';
   }
 
-  // Where a branch stands against its upstream.
-  function trackText({ upstream, ahead = 0, behind = 0, gone = false }) {
+  // Where a branch stands against its upstream. A long branch tracked under the same name says
+  // only the remote, so its name is not written twice in a row.
+  function trackText({ upstream, ahead = 0, behind = 0, gone = false, branch = null }) {
     if (gone) return 'upstream gone';
     if (!upstream) return 'not on any remote';
+    const remote = upstream.slice(0, upstream.indexOf('/'));
+    const target = branch && remote && upstream === `${remote}/${branch}` && branch.length > 12 ? remote : upstream;
     const parts = [];
     if (ahead) parts.push(`${ahead} ahead`);
     if (behind) parts.push(`${behind} behind`);
-    return parts.length ? `${parts.join(', ')} of ${upstream}` : `up to date with ${upstream}`;
+    return parts.length ? `${parts.join(', ')} of ${target}` : `up to date with ${target}`;
   }
 
   // Push is offered only when it is a plain fast-forward of the current branch.
@@ -245,9 +329,9 @@
       actions: ['addRoot', 'rescan'] };
   }
 
-  const api = { DAY, STATES, NEEDS_YOU, summaryLine, nearest, newProblems, emptyState, fileStatus, staleText, trackText, canPush, cleanError,
+  const api = { DAY, STATES, NEEDS_YOU, summaryLine, shortPlace, nearest, newProblems, emptyState, fileStatus, staleText, trackText, canPush, cleanError,
 
- STATE_TITLES, BANDS, FILTERS, plural, age, wholeDays, summarise, hash, weight, placeBlip, glow, reason,
+ STATE_TITLES, BANDS, RINGS, FILTERS, plural, age, wholeDays, summarise, hash, weight, placeBlip, spreadBlips, glow, reason,
     inFilter, filterCounts, matches };
 
 

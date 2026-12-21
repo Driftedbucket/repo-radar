@@ -86,7 +86,7 @@
     const query = search.value;
     const narrowed = filter !== 'all' || query.trim() !== '';
     const visible = new Set(state.repos.filter((r) => view.inFilter(r, filter) && view.matches(r, query)).map((r) => r.id));
-    list.render(state.repos, visible, narrowed);
+    list.render(state.repos, visible, narrowed, { home: state.home, roots: (state.settings && state.settings.roots) || [] });
     scope.sync(state.repos, visible);
     renderChips(view.filterCounts(state.repos.filter((r) => view.matches(r, query))));
 
@@ -94,7 +94,7 @@
     const box = $('empty');
     box.hidden = !empty;
     $('chips').hidden = Boolean(empty);
-    $('legend').hidden = !state.repos.length;
+    $('legend').hidden = $('legend-note').hidden = !state.repos.length;
     if (empty) {
       box.dataset.kind = empty.kind;
       box.querySelector('h2').textContent = empty.title;
@@ -124,6 +124,7 @@
     const count = document.createElement('b');
     chip.type = 'button';
     chip.className = `chip ${f.id}`;
+    chip.title = f.hint; // chips count facts, so one repo can be in several of them
     label.textContent = f.label;
     chip.append(label, count);
     chip.addEventListener('click', () => { filter = f.id; render(); });
@@ -188,12 +189,13 @@
     scope.ping(view.newProblems(before, state.repos));
   }
 
-  // A turning scope costs a fair share of a core. It stops when the window is hidden, and when you
-  // have been working elsewhere for a while; the blips stay lit and still.
+  // A turning scope costs a share of a core. It stops when the window is hidden, and soon after
+  // you switch to another window; the blips stay lit and still. A quick look away does not
+  // stop it, so alt-tabbing past does not make it stutter.
   let restTimer;
   const rest = (on) => { scope.rest(on); document.body.classList.toggle('resting', on); };
-  document.addEventListener('visibilitychange', () => rest(document.hidden));
-  addEventListener('blur', () => { restTimer = setTimeout(() => rest(true), 20_000); });
+  document.addEventListener('visibilitychange', () => rest(document.hidden || !document.hasFocus()));
+  addEventListener('blur', () => { clearTimeout(restTimer); restTimer = setTimeout(() => rest(true), 3000); });
   addEventListener('focus', () => { clearTimeout(restTimer); rest(false); });
 
   // "scanned 2 min ago" has to keep counting while nothing else changes.

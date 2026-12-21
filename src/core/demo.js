@@ -73,6 +73,15 @@ function demoRepos(now = Date.now()) {
       branch('day-17-attempt', 381, now, { upstream: null, unpushed: 4, stale: true, staleReason: 'old' })] }),
     repo('recipes', now, { state: 'behind', behind: 14, lastCommit: now - 70 * DAY,
       branches: [branch('main', 70, now, { current: true, behind: 14 })] }),
+    // A big one, to keep long names, long branches and the 50-file cap honest.
+    repo('multi-user-task-management-system', now, { folder: '~/OneDrive/Documents/GitHub', state: 'uncommitted', lastCommit: now - 0.4 * DAY,
+      branch: 'feature/index-card-photos-and-drag-to-reorder', upstream: 'origin/feature/index-card-photos-and-drag-to-reorder',
+      changes: { staged: 0, unstaged: 1016, untracked: 1, conflicted: 0, files: files([
+        ...Array.from({ length: 49 }, (_, i) => ['M', `frontend/node_modules_vendored/@tasks/board-components/dist/esm/card-${String(i + 1).padStart(3, '0')}.js`]),
+        ['?', 'frontend/src/features/index-cards/PhotoDropZone.tsx']]) },
+      branches: [branch('feature/index-card-photos-and-drag-to-reorder', 0.4, now, { current: true }),
+        branch('main', 6, now),
+        branch('experiment/websocket-presence-indicators-v2-do-not-merge', 120, now, { upstream: null, unpushed: 9, stale: true, staleReason: 'old' })] }),
     repo('landing-page', now, { state: 'uncommitted', lastCommit: now - 5 * DAY,
       changes: { staged: 0, unstaged: 0, untracked: 1, conflicted: 0, files: files([['?', 'hero-draft.png']]) } }),
     repo('infra', now, { folder: '~/source/repos', state: 'unpushed', detached: true, branch: null, upstream: null, unpushed: 1, lastCommit: now - 0.5 * DAY,

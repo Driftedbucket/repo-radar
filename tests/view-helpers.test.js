@@ -57,6 +57,62 @@ test('blips sit in their state\'s band, closer to the centre the more is at risk
   assert.ok(many.r < few.r);
 });
 
+test('a thousand changed files sits deeper than thirty', () => {
+  const files = (n) => repo({ state: 'uncommitted', changes: { staged: 0, unstaged: n, untracked: 0, conflicted: 0 } });
+  assert.ok(view.weight(files(1016)) > view.weight(files(30)));
+  assert.ok(view.weight(files(30)) > view.weight(files(2)));
+  assert.equal(view.weight(files(5000)), 1);
+});
+
+test('crowded blips are spread apart and stay in their band', () => {
+  const many = Array.from({ length: 24 }, (_, i) => repo({ id: `r${i}`, state: 'uncommitted',
+    changes: { staged: 0, unstaged: 900 + i, untracked: 0, conflicted: 0 } }));
+  const placed = many.map((r) => ({ id: r.id, state: r.state, ...view.placeBlip(r) }));
+  const spread = view.spreadBlips(placed, 0.05);
+  const xy = spread.map((b) => [Math.sin(b.angle) * b.r, -Math.cos(b.angle) * b.r]);
+  for (let i = 0; i < xy.length; i++) {
+    const [lo, hi] = view.BANDS.uncommitted;
+    assert.ok(spread[i].r >= lo - 1e-9 && spread[i].r <= hi + 1e-9);
+    assert.ok(spread[i].angle >= 0 && spread[i].angle < Math.PI * 2);
+    for (let j = i + 1; j < xy.length; j++) {
+      const d = Math.hypot(xy[i][0] - xy[j][0], xy[i][1] - xy[j][1]);
+      assert.ok(d > 0.045, `${spread[i].id} and ${spread[j].id} are ${d.toFixed(3)} apart`);
+    }
+  }
+});
+
+test('spreading is deterministic and ignores arrival order', () => {
+  const placed = ['a', 'b', 'c', 'd'].map((id) => ({ id, state: 'uncommitted', angle: 1, r: 0.3 }));
+  const one = view.spreadBlips(placed);
+  const two = view.spreadBlips([...placed].reverse()).reverse();
+  assert.deepEqual(one, two);
+  assert.notEqual(one[0].angle, one[1].angle);
+});
+
+test('blips with room to spare do not move', () => {
+  const placed = [{ id: 'a', state: 'clean', angle: 0.5, r: 0.9 }, { id: 'b', state: 'clean', angle: 3, r: 0.9 }];
+  assert.deepEqual(view.spreadBlips(placed), placed);
+});
+
+test('no band reaches a ring line, so the ring names stay clear', () => {
+  for (const [state, [lo, hi]] of Object.entries(view.BANDS)) {
+    for (const { r } of view.RINGS) assert.ok(hi < r - 0.05 || lo > r + 0.05, `${state} touches the ring at ${r}`);
+  }
+});
+
+test('folders in a row start from ~ or from the swept folder', () => {
+  const home = 'C:\\Users\\awike';
+  assert.equal(view.shortPlace('C:\\Users\\awike\\OneDrive\\Documents\\tushinga', { home }), '~\\OneDrive\\Documents\\tushinga');
+  assert.equal(view.shortPlace('c:\\users\\AWIKE\\code\\x', { home }), '~\\code\\x', 'Windows paths ignore case');
+  assert.equal(view.shortPlace('D:\\work\\clients\\acme', { home, roots: ['D:\\work', 'D:\\work\\clients\\'] }), 'clients\\acme');
+  assert.equal(view.shortPlace('/home/ana/src/app', { home: '/home/ana' }), '~/src/app');
+  assert.equal(view.shortPlace('/home/anabel/app', { home: '/home/ana' }), '/home/anabel/app', 'a longer name is not inside');
+  assert.equal(view.shortPlace('/srv/git/app', { home: '/home/ana', roots: ['/srv'] }), 'srv/git/app');
+  assert.equal(view.shortPlace('/opt/app', { home: '/home/ana', roots: ['/srv'] }), '/opt/app');
+  assert.equal(view.shortPlace('~/code/demo', { home: '/home/ana' }), '~/code/demo');
+  assert.equal(view.shortPlace('', {}), '');
+});
+
 test('urgent states sit nearer the centre than calm ones', () => {
   const mid = (s) => (view.BANDS[s][0] + view.BANDS[s][1]) / 2;
   assert.ok(mid('conflicted') < mid('uncommitted'));
@@ -88,6 +144,10 @@ test('the reason line says what needs doing', () => {
   assert.equal(view.reason(repo({ state: 'stale', branches: [{ stale: true }, { stale: false }, { stale: true }] }), now), '2 stale branches');
   assert.equal(view.reason(repo({ lastCommit: now - 9 * DAY }), now), 'Last commit 9 days ago');
   assert.equal(view.reason(repo({ lastCommit: null }), now), 'No commits yet');
+});
+
+test('every filter chip explains what it counts', () => {
+  for (const f of view.FILTERS) assert.ok(f.hint && f.hint.length > 10, f.id);
 });
 
 test('filters look at facts, so one repo can show under several', () => {
@@ -142,6 +202,10 @@ test('tracking text says where a branch stands', () => {
   assert.equal(view.trackText({ upstream: 'origin/main' }), 'up to date with origin/main');
   assert.equal(view.trackText({ upstream: 'origin/main', ahead: 2, behind: 1 }), '2 ahead, 1 behind of origin/main');
   assert.equal(view.trackText({ upstream: null }), 'not on any remote');
+  const long = 'feature/index-card-photos-and-drag-to-reorder';
+  assert.equal(view.trackText({ upstream: `origin/${long}`, branch: long, ahead: 1 }), '1 ahead of origin');
+  assert.equal(view.trackText({ upstream: 'origin/main', branch: 'main' }), 'up to date with origin/main', 'short names stay whole');
+  assert.equal(view.trackText({ upstream: `upstream/other-${long}`, branch: long }), `up to date with upstream/other-${long}`);
   assert.equal(view.trackText({ upstream: null, gone: true }), 'upstream gone');
 });
 

@@ -1,14 +1,8 @@
 // The radar scope: every repo is a blip. Drawn on a canvas; everything it shows is also in the list.
 (function () {
   const TAU = Math.PI * 2;
-  const ZONES = [
-    { r: 0.4, label: 'work in progress' },
-    { r: 0.66, label: 'to push or pull' },
-    { r: 0.85, label: 'stale' },
-    { r: 1, label: 'clean' },
-  ];
 
-  const { placeBlip, glow, nearest, reason } = window.view;
+  const { placeBlip, spreadBlips, glow, nearest, reason, RINGS } = window.view;
   const TURN_MS = 4800;
   const SCAN_TURN_MS = 2200; // the scope spins up while a scan is running
   const FRAME_MS = 1000 / 30; // a scope does not need more, and the fan stays quiet
@@ -46,6 +40,7 @@
   window.createScope = function createScope(canvas, { tip, onHover = () => {}, onPick = () => {} } = {}) {
     const ctx = canvas.getContext('2d');
     const backdrop = document.createElement('canvas');
+    const names = document.createElement('canvas');
     let size = 0;
     let ratio = 1;
     let colours = {};
@@ -59,7 +54,8 @@
     const calm = matchMedia('(prefers-reduced-motion: reduce)');
     let resting = false;
     const still = () => calm.matches || resting;
-    let frame = 0;
+    let frame = 0; // a requested animation frame
+    let timer = 0; // or the wait before asking for one
     let last = 0;
 
     // The parts that never move are drawn once per resize and copied in every frame.
@@ -84,7 +80,7 @@
 
       g.strokeStyle = 'rgb(143 240 180 / .16)';
       g.lineWidth = 1;
-      for (const { r } of ZONES) {
+      for (const { r } of RINGS) {
         g.beginPath();
         g.arc(c, c, R * r, 0, TAU);
         g.stroke();
@@ -112,24 +108,42 @@
         if (long) g.fillText(String(deg).padStart(3, '0'), c + Math.cos(a) * (R + 14), c + Math.sin(a) * (R + 14));
       }
 
-      // Each ring says what lives inside it, written along the empty bearing just right of north.
-      g.fillStyle = 'rgb(143 240 180 / .42)';
-      g.font = `400 ${Math.max(10, Math.round(size / 52))}px Barlow, sans-serif`;
-      g.textAlign = 'left';
-      g.textBaseline = 'bottom';
-      let inner = 0;
-      for (const { r, label } of ZONES) {
-        const y = c - R * (inner + (r - inner) / 2);
-        if (r - inner > 0.12 && size >= 300) g.fillText(label, c + 6, y + 6);
-
-        inner = r;
-      }
-
       g.beginPath();
       g.arc(c, c, R, 0, TAU);
       g.strokeStyle = 'rgb(143 240 180 / .5)';
       g.lineWidth = 1.5;
       g.stroke();
+    }
+
+    // Each ring's name sits on its line along the north bearing, on a dark tab of its own. It is
+    // drawn over the sweep and the blips, and the bands keep blips off the ring lines anyway.
+    function drawNames() {
+      names.width = canvas.width;
+      names.height = canvas.height;
+      if (size < 300) return; // a small scope keeps its rings and loses the words
+      const g = names.getContext('2d');
+      const c = size / 2;
+      const R = c - 26;
+      const font = Math.max(10, Math.round(size / 52));
+      g.setTransform(ratio, 0, 0, ratio, 0, 0);
+      g.font = `400 ${font}px Barlow, sans-serif`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      for (const { r, label } of RINGS) {
+        // The rim carries the bearing ticks, so the outermost name tucks just inside it.
+        const y = c - R * (r === 1 ? 1 - (font + 14) / R / 2 : r);
+        const w = g.measureText(label).width + 12;
+        const h = font + 6;
+        g.fillStyle = 'rgb(6 24 18 / .88)';
+        g.beginPath();
+        g.roundRect(c - w / 2, y - h / 2, w, h, h / 2);
+        g.fill();
+        g.strokeStyle = 'rgb(143 240 180 / .22)';
+        g.lineWidth = 1;
+        g.stroke();
+        g.fillStyle = 'rgb(143 240 180 / .78)';
+        g.fillText(label, c, y + 0.5);
+      }
     }
 
     function layout() {
@@ -140,6 +154,7 @@
       canvas.width = Math.round(size * ratio);
       canvas.height = Math.round(size * ratio);
       drawBackdrop();
+      drawNames();
       draw();
     }
 
@@ -168,6 +183,8 @@
         mark(ctx, blip.state, x, y, s);
         ctx.globalAlpha = 1;
       }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(names, 0, 0);
     }
 
     // Two rings spread out from a repo that just started needing you.
@@ -238,33 +255,57 @@
       ctx.lineCap = 'butt';
     }
 
+    // A timer waits out the gap between frames and only then asks for one. Asking for every
+    // display frame and skipping half woke the page 60 times a second for nothing.
     function tick(time) {
-      frame = requestAnimationFrame(tick);
+      frame = 0;
       pings = pings.filter((p) => time - p.at < PING_MS);
-      if (time - last < FRAME_MS) return;
       // Turning by elapsed time keeps the sweep smooth when its speed changes.
-      sweep = (sweep + (Math.min(time - last, 200) / (progress ? SCAN_TURN_MS : TURN_MS)) * TAU) % TAU;
+      if (last) sweep = (sweep + (Math.min(time - last, 200) / (progress ? SCAN_TURN_MS : TURN_MS)) * TAU) % TAU;
       last = time;
       draw();
+      start();
     }
 
     function start() {
-      if (!frame && !still()) frame = requestAnimationFrame(tick);
+      if (frame || timer || still()) return;
+      timer = setTimeout(() => {
+        timer = 0;
+        if (!still()) frame = requestAnimationFrame(tick);
+      }, Math.max(0, FRAME_MS - (performance.now() - last)));
+    }
+
+    function stop() {
+      clearTimeout(timer);
+      cancelAnimationFrame(frame);
+      timer = frame = 0;
+      last = 0; // the sweep picks up where it stopped, without a jump
     }
 
     function settle() {
       if (still()) {
-        cancelAnimationFrame(frame);
-        frame = 0;
+        stop();
         draw();
       } else start();
     }
     calm.addEventListener('change', settle);
 
     // Repos the list is not showing stay on the scope, faint, so the picture does not jump about.
+    // Spreading costs a little, so it runs again only when a repo moves band or comes and goes.
+    let spreadKey = '';
+    let spread = new Map();
     function sync(repos, visible) {
+      const placed = repos.map((repo) => ({ id: repo.id, state: repo.state, ...placeBlip(repo) }));
+      const key = placed.map((p) => `${p.id}:${p.state}:${p.r}`).join('|');
+      if (key !== spreadKey) {
+        spreadKey = key;
+        spread = new Map(spreadBlips(placed).map((p) => [p.id, p]));
+      }
       const old = new Map(blips.map((b) => [b.id, b]));
-      blips = repos.map((repo) => ({ ...old.get(repo.id), id: repo.id, repo, state: repo.state, shown: !visible || visible.has(repo.id), ...placeBlip(repo) }));
+      blips = repos.map((repo) => {
+        const { angle, r } = spread.get(repo.id);
+        return { ...old.get(repo.id), id: repo.id, repo, state: repo.state, shown: !visible || visible.has(repo.id), angle, r };
+      });
       draw();
     }
 

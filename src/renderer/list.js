@@ -1,7 +1,7 @@
 // The list of repos, grouped by what needs doing. Rows are kept and updated in place, so focus,
 // open details and animations survive every scan.
 (function () {
-  const { STATES, STATE_TITLES, reason, age } = window.view;
+  const { STATES, STATE_TITLES, reason, age, shortPlace } = window.view;
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function el(tag, className, text) {
@@ -65,9 +65,27 @@
 
       const item = { repo, row, line, mark, name, place, why, on, inner };
       line.addEventListener('click', () => setOpen(item, !row.classList.contains('open')));
-      row.addEventListener('mouseenter', () => onHover(item.repo.id, true));
+      row.addEventListener('mouseenter', () => {
+        explain(item);
+        onHover(item.repo.id, true);
+      });
       row.addEventListener('mouseleave', () => onHover(item.repo.id, false));
+      // Walking the list with the keyboard lights the blip too, as pointing does.
+      line.addEventListener('focus', () => onHover(item.repo.id, true));
+      line.addEventListener('blur', () => onHover(item.repo.id, false));
       return item;
+    }
+
+    // Text cut short by its column shows whole on hover. Measured only when the pointer arrives,
+    // so a scan never pays for the layout.
+    function explain(item) {
+      const cut = (node) => node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1;
+      const { repo } = item;
+      item.name.title = cut(item.name) ? repo.name : '';
+      item.place.title = repo.root; // the shortened folder always has more to say
+      item.why.title = cut(item.why) ? item.why.textContent : '';
+      const last = repo.lastCommit ? `Last commit ${age(repo.lastCommit, Date.now())}` : '';
+      item.on.title = cut(item.on) ? [item.on.textContent, last].filter(Boolean).join('\n') : last;
     }
 
     function setOpen(item, open) {
@@ -81,15 +99,14 @@
       item.line.setAttribute('aria-expanded', open);
     }
 
-    function updateRow(item, repo, now) {
+    function updateRow(item, repo, now, where) {
       item.repo = repo;
       item.row.dataset.state = repo.state;
       item.mark.className = `mark ${repo.state}`;
       setText(item.name, repo.name);
-      setText(item.place, `\u200e${repo.root}\u200e`); // marks keep the path in order inside its rtl box
+      setText(item.place, shortPlace(repo.root, where));
       setText(item.why, reason(repo, now));
       setText(item.on, repo.branch ? repo.branch : repo.detached ? 'detached' : '');
-      item.on.title = repo.lastCommit ? `Last commit ${age(repo.lastCommit, now)}` : '';
       if (item.detail) item.detail.update(repo, now);
 
     }
@@ -107,7 +124,7 @@
         .finished.then(() => row.remove());
     }
 
-    function render(repos, visible, searching) {
+    function render(repos, visible, searching, where = {}) {
       const now = Date.now();
       const alive = new Set(repos.map((r) => r.id));
       for (const [id, item] of rows) {
@@ -120,7 +137,7 @@
         let item = rows.get(repo.id);
         const isNew = !item;
         if (isNew) rows.set(repo.id, item = createRow(repo));
-        updateRow(item, repo, now);
+        updateRow(item, repo, now, where);
         item.row.hidden = !visible.has(repo.id);
         const group = groups[repo.state] || groups.error;
         // Insert only when out of place: moving a node would drop its focus and animations.
