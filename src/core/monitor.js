@@ -155,6 +155,9 @@ function createMonitor({
     if (!running) return;
     const since = lastScan === null ? 0 : now() - lastScan;
     timer = setTimeout(tick, current ? intervalMs : Math.max(0, intervalMs - since));
+    // The schedule alone never keeps a process alive: the app has its window and tray for that,
+    // and a test that forgets stop() still ends.
+    if (timer.unref) timer.unref();
   }
 
   async function tick() {

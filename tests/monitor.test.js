@@ -242,3 +242,9 @@ test('an update that fails to publish does not stop the timer', async (t) => {
   monitor.stop();
   assert.ok(failures > 0);
 });
+
+test('a started monitor alone does not keep the process alive', () => {
+  const { monitor } = setup({ roots: ['/a'], intervalMs: 60_000 });
+  monitor.start();
+  // node --test would wait for this file forever if the timer held the event loop.
+});
