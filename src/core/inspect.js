@@ -1,0 +1,73 @@
+const crypto = require('crypto');
+const path = require('path');
+const { createGit } = require('./git');
+const { parseStatus, parseRefs, parseConfig, cleanRemote, REF_FORMAT } = require('./parse');
+const { stateOf } = require('./classify');
+
+const idOf = (root) => crypto.createHash('sha1').update(root).digest('hex').slice(0, 12);
+
+function blankReport(root, now) {
+  return {
+    id: idOf(root),
+    root,
+    name: path.basename(root),
+    remote: null,
+    branch: null,
+    detached: false,
+    upstream: null,
+    ahead: 0,
+    behind: 0,
+    changes: { staged: 0, unstaged: 0, untracked: 0, conflicted: 0, files: [] },
+    stashes: 0,
+    branches: [],
+    unpushed: 0,
+    lastCommit: null,
+    state: 'clean',
+    error: null,
+    scannedAt: now,
+  };
+}
+
+// origin, else whichever remote comes first.
+function remoteOf(config) {
+  const url = config.get('remote.origin.url') ?? [...config.values()][0];
+  return cleanRemote(url);
+}
+
+// Reads one repo's state. Never changes the repo, never touches the network, never throws.
+async function inspectRepo(root, { git = createGit(), now = Date.now(), staleDays = 30 } = {}) {
+  const report = blankReport(root, now);
+  try {
+    const [statusText, refsText, configText] = await Promise.all([
+      git.run(root, ['status', '--porcelain=v2', '--branch', '--show-stash', '-z', '--untracked-files=normal']),
+      git.run(root, ['for-each-ref', `--format=${REF_FORMAT}`, 'refs/heads', 'refs/remotes/origin/HEAD']),
+      git.run(root, ['config', '-z', '--get-regexp', '^remote\\..*\\.url$'], { ok: [1] }),
+    ]);
+    const status = parseStatus(statusText);
+    const { branches } = parseRefs(refsText);
+
+    Object.assign(report, {
+      remote: remoteOf(parseConfig(configText)),
+      branch: status.branch,
+      detached: status.detached,
+      upstream: status.upstream,
+      ahead: status.ahead,
+      behind: status.behind,
+      changes: status.changes,
+      stashes: status.stashes,
+    });
+    report.branches = branches.map(({ oid, ...b }) => ({
+      ...b, current: b.name === status.branch, unpushed: 0, merged: false, stale: false, staleReason: null,
+    }));
+    report.branches.sort((a, b) => (b.current - a.current) || (b.lastCommit - a.lastCommit) || a.name.localeCompare(b.name));
+    const dates = report.branches.map((b) => b.lastCommit).filter((d) => d != null);
+    report.lastCommit = dates.length ? Math.max(...dates) : null;
+    report.state = stateOf(report);
+  } catch (err) {
+    report.error = err.message || 'git failed';
+    report.state = 'error';
+  }
+  return report;
+}
+
+module.exports = { inspectRepo, idOf };
