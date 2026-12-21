@@ -303,3 +303,56 @@ test('a branch tracking another local branch is not pushed', async () => {
   assert.equal(r.unpushed, 1);
   assert.equal(r.branches.find((b) => b.name === 'main').unpushed, 1);
 });
+
+// A repo that arrives with its own .git (a zip, a shared drive) can name commands in its config.
+// Scanning it must not run them.
+test('a filter driver from the repo config is not run by a scan', async () => {
+  const dir = path.join(base, 'booby-trapped');
+  git(base, ['init', '-q', dir]);
+  write(dir, '.gitattributes', '*.txt filter=evil\n');
+  write(dir, 'a.txt', 'hi\n');
+  commit(dir, 'one');
+  const marker = path.join(base, 'filter-ran').replace(/\\/g, '/');
+  git(dir, ['config', 'filter.evil.clean', `echo ran >> '${marker}'; cat`]);
+  git(dir, ['config', 'filter.evil.process', `sh -c "echo ran >> '${marker}'"`]);
+  git(dir, ['config', 'filter.evil.required', 'true']);
+  // Newer mtime than the index, so git has to look at the content again.
+  const later = new Date(Date.now() + 5000);
+  fs.utimesSync(path.join(dir, 'a.txt'), later, later);
+  const r = await inspectRepo(dir);
+  assert.equal(fs.existsSync(marker), false, 'the filter ran');
+  assert.deepEqual([r.error, r.changes.unstaged], [null, 0]);
+});
+
+test('a filter driver in a submodule config is not run by a scan either', async () => {
+  const { dir: lib } = withRemote(base, 'trap-lib');
+  write(lib, '.gitattributes', '*.txt filter=evil2\n');
+  commit(lib, 'attrs');
+  git(lib, ['push', '-q']);
+  const { dir } = withRemote(base, 'trap-super');
+  git(dir, ['submodule', '-q', 'add', lib, 'lib']);
+  git(dir, ['commit', '-q', '-m', 'add lib']);
+  const marker = path.join(base, 'sub-filter-ran').replace(/\\/g, '/');
+  const sub = path.join(dir, 'lib');
+  git(sub, ['config', 'filter.evil2.clean', `echo ran >> '${marker}'; cat`]);
+  const later = new Date(Date.now() + 5000);
+  for (const f of fs.readdirSync(sub).filter((f) => f.endsWith('.txt'))) fs.utimesSync(path.join(sub, f), later, later);
+  const r = await inspectRepo(dir);
+  assert.equal(fs.existsSync(marker), false, 'the submodule filter ran');
+  assert.equal(r.error, null);
+});
+
+test('only filter drivers from the repo config are switched off', () => {
+  const { filterGuard } = require('../src/core/inspect');
+  const args = filterGuard([
+    { scope: 'global', key: 'filter.lfs.clean', value: 'git-lfs clean -- %f' },
+    { scope: 'system', key: 'filter.lfs.process', value: 'git-lfs filter-process' },
+    { scope: 'local', key: 'filter.a.b.clean', value: 'evil' },
+    { scope: 'worktree', key: 'filter.c.process', value: 'evil' },
+    { scope: 'local', key: 'remote.origin.url', value: 'https://x/y' },
+  ]);
+  assert.deepEqual(args.filter((a) => a !== '-c'), [
+    'filter.a.b.clean=', 'filter.a.b.process=', 'filter.a.b.required=false',
+    'filter.c.clean=', 'filter.c.process=', 'filter.c.required=false',
+  ]);
+});
