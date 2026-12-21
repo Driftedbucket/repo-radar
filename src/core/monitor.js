@@ -33,6 +33,10 @@ function createMonitor({
   intervalMs = 60_000, discoverMs = 600_000, concurrency = 4, throttleMs = 150, now = Date.now,
 }) {
   const reports = new Map(); // root -> RepoReport
+  // Inspections are numbered as they start. A slow one from a scan can finish after a quicker
+  // rescanOne begun later (after a push, say); the older answer must not overwrite the newer.
+  let started = 0;
+  const shown = new Map(); // root -> number of the inspection whose report is in `reports`
   let roots = [];
   let scanning = false;
   let progress = null;
@@ -70,6 +74,19 @@ function createMonitor({
     }
   }
 
+  // Inspects and keeps the report, unless an inspection started later already got there first.
+  // knownOnly: a repo a full scan dropped meanwhile stays dropped.
+  async function inspectAndStore(root, settings, { knownOnly = false } = {}) {
+    const number = ++started;
+    const report = await inspectOne(root, settings);
+    if (knownOnly && !reports.has(root)) return null;
+    if (number > (shown.get(root) || 0)) {
+      reports.set(root, report);
+      shown.set(root, number);
+    }
+    return reports.get(root);
+  }
+
   // full: look for repos again too. Otherwise only the known ones are inspected.
   async function runScan(full) {
     const settings = getSettings();
@@ -81,7 +98,12 @@ function createMonitor({
           roots = await discover(settings.roots, { ignore: settings.ignore });
           lastDiscover = now();
           const found = new Set(roots);
-          for (const root of reports.keys()) if (!found.has(root)) reports.delete(root);
+          for (const root of reports.keys()) {
+            if (!found.has(root)) {
+              reports.delete(root);
+              shown.delete(root);
+            }
+          }
         } catch (err) {
           console.error('repo-radar: could not look for repos:', err.message);
         }
@@ -90,7 +112,7 @@ function createMonitor({
       progress = { done, total: roots.length };
       publish();
       await pool(roots, concurrency, async (root) => {
-        reports.set(root, await inspectOne(root, settings));
+        await inspectAndStore(root, settings);
         progress = { done: ++done, total: roots.length };
         publish();
       });
@@ -142,11 +164,9 @@ function createMonitor({
   async function rescanOne(id) {
     const known = find(id);
     if (!known) return null;
-    const fresh = await inspectOne(known.root, getSettings());
-    if (!reports.has(known.root)) return null; // a full scan dropped it meanwhile
-    reports.set(known.root, fresh);
+    if (!(await inspectAndStore(known.root, getSettings(), { knownOnly: true }))) return null; // a full scan dropped it meanwhile
     flush();
-    return fresh;
+    return reports.get(known.root);
   }
 
   return {
