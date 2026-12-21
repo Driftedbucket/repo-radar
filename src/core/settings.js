@@ -21,10 +21,12 @@ function normalise(raw, defaults) {
       : defaults.roots(),
     staleDays: validDays(value.staleDays) ? value.staleDays : STALE_DAYS,
     ignore: Array.isArray(value.ignore) ? value.ignore.filter((p) => typeof p === 'string' && p.trim()) : [],
+    remind: value.remind !== false,
   };
 }
 
-// Settings in userData/settings.json: { roots, staleDays, ignore }. See docs/CONTRACT.md.
+// Settings in userData/settings.json: { roots, staleDays, ignore, remind }. See docs/CONTRACT.md.
+// remind: a daily notification about unpushed work, switched from the tray menu.
 function createSettings({ file, home = os.homedir(), defaultRoots, fsys = fs } = {}) {
   const defaults = { roots: defaultRoots ? () => [...defaultRoots] : () => usualRoots(home, fsys.existsSync) };
 
@@ -78,6 +80,9 @@ function createSettings({ file, home = os.homedir(), defaultRoots, fsys = fs } =
       const n = Number(days);
       if (!validDays(n)) throw new Error('Stale days must be a whole number from 1 to 365.');
       return save({ ...current, staleDays: n });
+    },
+    setRemind(on) {
+      return save({ ...current, remind: Boolean(on) });
     },
   };
 }

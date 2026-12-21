@@ -17,7 +17,7 @@ test('defaults to the usual code folders that exist', (t) => {
   fs.mkdirSync(path.join(home, 'source', 'repos'), { recursive: true });
   assert.deepEqual(usualRoots(home), [path.join(home, 'source', 'repos'), path.join(home, 'code')]);
   const settings = createSettings({ file: path.join(home, 'settings.json'), home });
-  assert.deepEqual(settings.get(), { roots: [path.join(home, 'source', 'repos'), path.join(home, 'code')], staleDays: 30, ignore: [] });
+  assert.deepEqual(settings.get(), { roots: [path.join(home, 'source', 'repos'), path.join(home, 'code')], staleDays: 30, ignore: [], remind: true });
 });
 
 test('reads saved settings', (t) => {
@@ -25,7 +25,7 @@ test('reads saved settings', (t) => {
   const file = path.join(dir, 'settings.json');
   const root = path.join(dir, 'work');
   fs.writeFileSync(file, JSON.stringify({ roots: [root], staleDays: 14, ignore: ['archive'] }));
-  assert.deepEqual(createSettings({ file, home: dir }).get(), { roots: [root], staleDays: 14, ignore: ['archive'] });
+  assert.deepEqual(createSettings({ file, home: dir }).get(), { roots: [root], staleDays: 14, ignore: ['archive'], remind: true });
 });
 
 test('drops bad values one by one', (t) => {
@@ -33,7 +33,7 @@ test('drops bad values one by one', (t) => {
   const file = path.join(dir, 'settings.json');
   const root = path.join(dir, 'work');
   fs.writeFileSync(file, JSON.stringify({ roots: [root, 'relative/path', 42], staleDays: 9000, ignore: 'x' }));
-  assert.deepEqual(createSettings({ file, home: dir }).get(), { roots: [root], staleDays: 30, ignore: [] });
+  assert.deepEqual(createSettings({ file, home: dir }).get(), { roots: [root], staleDays: 30, ignore: [], remind: true });
 });
 
 test('survives a broken file and keeps it aside', (t) => {
@@ -82,4 +82,11 @@ test('leaves no temp file behind', (t) => {
   const settings = createSettings({ file: path.join(dir, 'settings.json'), defaultRoots: [] });
   settings.setStaleDays(10);
   assert.deepEqual(fs.readdirSync(dir), ['settings.json']);
+});
+
+test('the daily reminder can be switched off and stays off', (t) => {
+  const file = path.join(tempDir(t), 's.json');
+  const settings = createSettings({ file, defaultRoots: [] });
+  assert.equal(settings.setRemind(false).remind, false);
+  assert.equal(createSettings({ file, defaultRoots: [] }).get().remind, false);
 });
