@@ -56,7 +56,7 @@ function parseStatus(text) {
 }
 
 // The fields asked of `git for-each-ref`, NUL between fields and a newline after each ref.
-const REF_FORMAT = ['%(refname)', '%(objectname)', '%(committerdate:unix)', '%(upstream:short)', '%(upstream:track)', '%(symref)'].join('%00');
+const REF_FORMAT = ['%(refname)', '%(objectname)', '%(committerdate:unix)', '%(upstream)', '%(upstream:track)', '%(symref)'].join('%00');
 
 // Local branches, plus the ref origin/HEAD points at when it was asked for.
 function parseRefs(text) {
@@ -64,7 +64,7 @@ function parseRefs(text) {
   let originHead = null;
   for (const line of text.split('\n')) {
     if (!line) continue;
-    const [ref, oid, date, upstream, track = '', symref] = line.split('\0');
+    const [ref, oid, date, upstream = '', track = '', symref] = line.split('\0');
     if (ref === 'refs/remotes/origin/HEAD') {
       originHead = symref || null;
       continue;
@@ -72,11 +72,13 @@ function parseRefs(text) {
     if (!ref.startsWith('refs/heads/')) continue;
     const ahead = /ahead (\d+)/.exec(track);
     const behind = /behind (\d+)/.exec(track);
+    // An upstream can be another local branch; only a remote one means the commits are pushed.
     branches.push({
       name: ref.slice('refs/heads/'.length),
       oid,
       lastCommit: date ? Number(date) * 1000 : null,
-      upstream: upstream || null,
+      upstream: upstream ? upstream.replace(/^refs\/(remotes|heads)\//, '') : null,
+      remoteUpstream: upstream.startsWith('refs/remotes/'),
       gone: track === '[gone]',
       ahead: ahead ? Number(ahead[1]) : 0,
       behind: behind ? Number(behind[1]) : 0,

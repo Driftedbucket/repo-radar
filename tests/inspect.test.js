@@ -290,3 +290,16 @@ test('a fully pushed repo is read with three git calls', async () => {
   assert.equal(r.state, 'clean');
   assert.deepEqual(calls.sort(), ['config', 'for-each-ref', 'status']);
 });
+
+test('a branch tracking another local branch is not pushed', async () => {
+  const { dir } = withRemote(base, 'local-upstream');
+  git(dir, ['checkout', '-q', '-b', 'topic', '--track', 'main']);
+  commit(dir, 'topic work');
+  git(dir, ['checkout', '-q', 'main']);
+  git(dir, ['merge', '-q', '--ff-only', 'topic']);
+  const r = await inspectRepo(dir);
+  const topic = r.branches.find((b) => b.name === 'topic');
+  assert.equal(topic.upstream, 'main');
+  assert.equal(r.unpushed, 1);
+  assert.equal(r.branches.find((b) => b.name === 'main').unpushed, 1);
+});

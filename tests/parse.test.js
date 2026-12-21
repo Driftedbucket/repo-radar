@@ -71,8 +71,9 @@ const ref = (...fields) => fields.join('\0');
 
 test('reads local branches with their upstream and tracking', () => {
   const text = [
-    ref('refs/heads/gone', 'aaa', '1797872690', 'origin/gone', '[gone]', ''),
-    ref('refs/heads/main', 'bbb', '1797872692', 'origin/main', '[ahead 1, behind 4]', ''),
+    ref('refs/heads/gone', 'aaa', '1797872690', 'refs/remotes/origin/gone', '[gone]', ''),
+    ref('refs/heads/main', 'bbb', '1797872692', 'refs/remotes/origin/main', '[ahead 1, behind 4]', ''),
+    ref('refs/heads/local', 'ddd', '1797872692', 'refs/heads/main', '', ''),
     ref('refs/heads/feat/café', 'ccc', '1700000000', '', '', ''),
     ref('refs/remotes/origin/HEAD', 'aaa', '1797872690', '', '', 'refs/remotes/origin/main'),
     '',
@@ -80,9 +81,10 @@ test('reads local branches with their upstream and tracking', () => {
   const { branches, originHead } = parseRefs(text);
   assert.equal(originHead, 'refs/remotes/origin/main');
   assert.deepEqual(branches, [
-    { name: 'gone', oid: 'aaa', lastCommit: 1797872690000, upstream: 'origin/gone', gone: true, ahead: 0, behind: 0 },
-    { name: 'main', oid: 'bbb', lastCommit: 1797872692000, upstream: 'origin/main', gone: false, ahead: 1, behind: 4 },
-    { name: 'feat/café', oid: 'ccc', lastCommit: 1700000000000, upstream: null, gone: false, ahead: 0, behind: 0 },
+    { name: 'gone', oid: 'aaa', lastCommit: 1797872690000, upstream: 'origin/gone', remoteUpstream: true, gone: true, ahead: 0, behind: 0 },
+    { name: 'main', oid: 'bbb', lastCommit: 1797872692000, upstream: 'origin/main', remoteUpstream: true, gone: false, ahead: 1, behind: 4 },
+    { name: 'local', oid: 'ddd', lastCommit: 1797872692000, upstream: 'main', remoteUpstream: false, gone: false, ahead: 0, behind: 0 },
+    { name: 'feat/café', oid: 'ccc', lastCommit: 1700000000000, upstream: null, remoteUpstream: false, gone: false, ahead: 0, behind: 0 },
   ]);
 });
 
