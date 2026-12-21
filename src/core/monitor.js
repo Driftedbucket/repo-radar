@@ -34,6 +34,9 @@ function createMonitor({ discover, inspect, summarise, getSettings, onUpdate = (
   let lastScan = null;
   let flushTimer = null;
   let lastFlush = 0;
+  let current = null; // the scan under way
+  let queued = null; // one more scan asked for while one ran: { full, promise }
+  let lastDiscover = null;
 
   function flush() {
     clearTimeout(flushTimer);
@@ -60,17 +63,21 @@ function createMonitor({ discover, inspect, summarise, getSettings, onUpdate = (
     }
   }
 
-  async function scan() {
+  // full: look for repos again too. Otherwise only the known ones are inspected.
+  async function runScan(full) {
     const settings = getSettings();
     scanning = true;
     publish();
     try {
-      try {
-        roots = await discover(settings.roots, { ignore: settings.ignore });
-        const found = new Set(roots);
-        for (const root of reports.keys()) if (!found.has(root)) reports.delete(root);
-      } catch (err) {
-        console.error('repo-radar: could not look for repos:', err.message);
+      if (full || lastDiscover === null) {
+        try {
+          roots = await discover(settings.roots, { ignore: settings.ignore });
+          lastDiscover = now();
+          const found = new Set(roots);
+          for (const root of reports.keys()) if (!found.has(root)) reports.delete(root);
+        } catch (err) {
+          console.error('repo-radar: could not look for repos:', err.message);
+        }
       }
       let done = 0;
       progress = { done, total: roots.length };
@@ -88,9 +95,30 @@ function createMonitor({ discover, inspect, summarise, getSettings, onUpdate = (
     }
   }
 
+  function start(full) {
+    current = runScan(full).finally(() => { current = null; });
+    return current;
+  }
+
+  // Never two scans at once: asking during one queues a single follow-up, so settings changed
+  // mid-scan still take effect, and many clicks still cost one extra scan.
+  function scan(full = false) {
+    if (!current) return start(full);
+    if (!queued) {
+      queued = { full };
+      queued.promise = current.then(() => {
+        const { full: again } = queued;
+        queued = null;
+        return start(again);
+      });
+    }
+    queued.full = queued.full || full;
+    return queued.promise;
+  }
+
   return {
     latest,
-    rescan: scan,
+    rescan: () => scan(true),
     stop() {
       clearTimeout(flushTimer);
       flushTimer = null;

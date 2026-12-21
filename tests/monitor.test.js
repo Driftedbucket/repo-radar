@@ -81,3 +81,10 @@ test('throttles updates during a scan', async () => {
   monitor.stop();
   assert.deepEqual(world.updates.map((u) => u.scanning), [true, false], 'the start at once, then only the end');
 });
+
+test('never runs two scans at once, and queues one more for the clicks in between', async () => {
+  const { monitor, world } = setup({ roots: ['/a', '/b'], concurrency: 1 });
+  await Promise.all([monitor.rescan(), monitor.rescan(), monitor.rescan(), monitor.rescan()]);
+  assert.equal(world.peak, 1);
+  assert.equal(world.inspected.length, 4, 'the first scan and one follow-up');
+});
