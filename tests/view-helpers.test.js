@@ -129,3 +129,34 @@ test('the summary line says what needs you and how fresh it is', () => {
   assert.equal(view.summaryLine(s({}), { scanning: true, now }), 'Sweeping for repos');
   assert.equal(view.summaryLine(s({}), { lastScan: now, now }), 'No repos found yet · scanned just now');
 });
+
+test('stale reasons read as plain words', () => {
+  const now = 200 * DAY;
+  assert.equal(view.staleText({ staleReason: 'merged' }, now), 'merged');
+  assert.equal(view.staleText({ staleReason: 'gone' }, now), 'upstream gone');
+  assert.equal(view.staleText({ staleReason: 'old', lastCommit: now - 95 * DAY - 3 * MIN }, now), 'no commits for 95 days');
+  assert.equal(view.staleText({ staleReason: null }, now), '');
+});
+
+test('tracking text says where a branch stands', () => {
+  assert.equal(view.trackText({ upstream: 'origin/main' }), 'up to date with origin/main');
+  assert.equal(view.trackText({ upstream: 'origin/main', ahead: 2, behind: 1 }), '2 ahead, 1 behind of origin/main');
+  assert.equal(view.trackText({ upstream: null }), 'not on any remote');
+  assert.equal(view.trackText({ upstream: null, gone: true }), 'upstream gone');
+});
+
+test('file statuses have names', () => {
+  assert.equal(view.fileStatus('?'), 'untracked');
+  assert.equal(view.fileStatus('U'), 'in conflict');
+  assert.equal(view.fileStatus('X'), 'changed');
+});
+
+test('push is offered only for a clean fast-forward', () => {
+  const ready = repo({ branch: 'main', upstream: 'origin/main', ahead: 2 });
+  assert.deepEqual(view.canPush(ready), { ok: true, why: 'Push 2 commits to origin/main' });
+  assert.equal(view.canPush({ ...ready, ahead: 0 }).ok, false);
+  assert.match(view.canPush({ ...ready, behind: 1 }).why, /^Pull first/);
+  assert.match(view.canPush({ ...ready, upstream: null }).why, /no upstream/);
+  assert.equal(view.canPush({ ...ready, detached: true, branch: null }).ok, false);
+  assert.equal(view.canPush({ ...ready, error: 'boom' }).ok, false);
+});

@@ -168,7 +168,39 @@
     return parts.join(' · ');
   }
 
-  const api = { DAY, STATES, NEEDS_YOU, summaryLine,
+  const FILE_STATUS = { M: 'modified', A: 'added', D: 'deleted', R: 'renamed', U: 'in conflict', '?': 'untracked' };
+  const fileStatus = (letter) => FILE_STATUS[letter] || 'changed';
+
+  // Why a branch counts as stale, in words.
+  function staleText(branch, now) {
+    if (branch.staleReason === 'merged') return 'merged';
+    if (branch.staleReason === 'gone') return 'upstream gone';
+    if (branch.staleReason === 'old') return `no commits for ${wholeDays(branch.lastCommit, now)} days`;
+    return '';
+  }
+
+  // Where a branch stands against its upstream.
+  function trackText({ upstream, ahead = 0, behind = 0, gone = false }) {
+    if (gone) return 'upstream gone';
+    if (!upstream) return 'not on any remote';
+    const parts = [];
+    if (ahead) parts.push(`${ahead} ahead`);
+    if (behind) parts.push(`${behind} behind`);
+    return parts.length ? `${parts.join(', ')} of ${upstream}` : `up to date with ${upstream}`;
+  }
+
+  // Push is offered only when it is a plain fast-forward of the current branch.
+  function canPush(repo) {
+    if (repo.error) return { ok: false, why: 'This repo could not be read' };
+    if (repo.detached || !repo.branch) return { ok: false, why: 'No branch is checked out' };
+    if (!repo.upstream) return { ok: false, why: `${repo.branch} has no upstream to push to` };
+    if (repo.behind > 0) return { ok: false, why: `Pull first: ${repo.branch} is ${plural(repo.behind, 'commit')} behind` };
+    if (!(repo.ahead > 0)) return { ok: false, why: 'Nothing to push' };
+    return { ok: true, why: `Push ${plural(repo.ahead, 'commit')} to ${repo.upstream}` };
+  }
+
+  const api = { DAY, STATES, NEEDS_YOU, summaryLine, fileStatus, staleText, trackText, canPush,
+
  STATE_TITLES, BANDS, FILTERS, plural, age, wholeDays, summarise, hash, weight, placeBlip, glow, reason,
     inFilter, filterCounts, matches };
 
