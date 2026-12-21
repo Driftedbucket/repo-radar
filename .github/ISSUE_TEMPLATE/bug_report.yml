@@ -1,0 +1,44 @@
+name: Bug report
+description: The radar showed something that does not match the repo.
+labels: [bug]
+body:
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Windows 11, macOS 15, Ubuntu 24.04
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: repo-radar version
+      description: Shown in the window's title bar and the tray tooltip.
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: git
+    attributes:
+      label: git version
+      description: The output of `git --version`.
+  - type: textarea
+    id: radar
+    attributes:
+      label: What the radar showed
+      description: The repo's state, counts and branches as the window showed them. A screenshot helps.
+    validations:
+      required: true
+  - type: textarea
+    id: git-status
+    attributes:
+      label: What git says
+      description: The output of `git status -sb` and `git branch -vv` in that repo. Remove anything private.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Worktree, submodule, detached HEAD, unusual remote, steps to reproduce.
