@@ -54,7 +54,8 @@
     const calm = matchMedia('(prefers-reduced-motion: reduce)');
     let resting = false;
     const still = () => calm.matches || resting;
-    let frame = 0;
+    let frame = 0; // a requested animation frame
+    let timer = 0; // or the wait before asking for one
     let last = 0;
 
     // The parts that never move are drawn once per resize and copied in every frame.
@@ -254,24 +255,36 @@
       ctx.lineCap = 'butt';
     }
 
+    // A timer waits out the gap between frames and only then asks for one. Asking for every
+    // display frame and skipping half woke the page 60 times a second for nothing.
     function tick(time) {
-      frame = requestAnimationFrame(tick);
+      frame = 0;
       pings = pings.filter((p) => time - p.at < PING_MS);
-      if (time - last < FRAME_MS) return;
       // Turning by elapsed time keeps the sweep smooth when its speed changes.
-      sweep = (sweep + (Math.min(time - last, 200) / (progress ? SCAN_TURN_MS : TURN_MS)) * TAU) % TAU;
+      if (last) sweep = (sweep + (Math.min(time - last, 200) / (progress ? SCAN_TURN_MS : TURN_MS)) * TAU) % TAU;
       last = time;
       draw();
+      start();
     }
 
     function start() {
-      if (!frame && !still()) frame = requestAnimationFrame(tick);
+      if (frame || timer || still()) return;
+      timer = setTimeout(() => {
+        timer = 0;
+        if (!still()) frame = requestAnimationFrame(tick);
+      }, Math.max(0, FRAME_MS - (performance.now() - last)));
+    }
+
+    function stop() {
+      clearTimeout(timer);
+      cancelAnimationFrame(frame);
+      timer = frame = 0;
+      last = 0; // the sweep picks up where it stopped, without a jump
     }
 
     function settle() {
       if (still()) {
-        cancelAnimationFrame(frame);
-        frame = 0;
+        stop();
         draw();
       } else start();
     }
