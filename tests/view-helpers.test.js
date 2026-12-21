@@ -74,3 +74,18 @@ test('blips flare as the sweep passes and fade to a floor', () => {
   assert.ok(ahead >= 0.3 && ahead < 0.32);
   assert.equal(view.glow(1, 1 + Math.PI * 2), 1);
 });
+
+test('the reason line says what needs doing', () => {
+  const now = 100 * DAY;
+  const changes = (over) => ({ staged: 0, unstaged: 0, untracked: 0, conflicted: 0, files: [], ...over });
+  assert.equal(view.reason(repo({ state: 'error', error: 'git timed out after 15 s' }), now), 'git timed out after 15 s');
+  assert.equal(view.reason(repo({ state: 'conflicted', branch: 'feat/fx', changes: changes({ conflicted: 2 }) }), now), '2 files in conflict on feat/fx');
+  assert.equal(view.reason(repo({ state: 'uncommitted', changes: changes({ unstaged: 3, staged: 1, untracked: 2 }) }), now), '3 changed, 1 staged, 2 untracked');
+  assert.equal(view.reason(repo({ state: 'uncommitted', remote: 'github.com/a/b', unpushed: 2, changes: changes({ untracked: 1 }) }), now), '1 untracked, 2 commits not pushed');
+  assert.equal(view.reason(repo({ state: 'unpushed', remote: 'github.com/a/b', ahead: 1, unpushed: 1 }), now), '1 commit not pushed');
+  assert.equal(view.reason(repo({ state: 'unpushed', remote: null, unpushed: 12 }), now), '12 commits and no remote');
+  assert.equal(view.reason(repo({ state: 'behind', behind: 3, upstream: 'origin/main' }), now), '3 commits behind origin/main');
+  assert.equal(view.reason(repo({ state: 'stale', branches: [{ stale: true }, { stale: false }, { stale: true }] }), now), '2 stale branches');
+  assert.equal(view.reason(repo({ lastCommit: now - 9 * DAY }), now), 'Last commit 9 days ago');
+  assert.equal(view.reason(repo({ lastCommit: null }), now), 'No commits yet');
+});

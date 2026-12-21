@@ -93,7 +93,37 @@
     return floor + (1 - floor) * Math.exp(-behind / 1.4);
   }
 
-  const api = { DAY, STATES, STATE_TITLES, BANDS, plural, age, wholeDays, summarise, hash, weight, placeBlip, glow };
+  // Why a repo is on the radar, in one short line.
+  function reason(repo, now) {
+    const c = repo.changes || {};
+    const unpushed = repo.unpushed || repo.ahead || 0;
+    const notPushed = () => (repo.remote ? `${plural(unpushed, 'commit')} not pushed` : `${plural(unpushed, 'commit')} and no remote`);
+    switch (repo.state) {
+      case 'error':
+        return repo.error || 'Could not read this repo';
+      case 'conflicted':
+        return `${plural(c.conflicted, 'file')} in conflict${repo.branch ? ` on ${repo.branch}` : ''}`;
+      case 'uncommitted': {
+        const parts = [];
+        if (c.unstaged) parts.push(`${c.unstaged} changed`);
+        if (c.staged) parts.push(`${c.staged} staged`);
+        if (c.untracked) parts.push(`${c.untracked} untracked`);
+        const line = parts.length ? parts.join(', ') : 'Uncommitted changes';
+        return unpushed ? `${line}, ${notPushed()}` : line;
+      }
+      case 'unpushed':
+        return notPushed();
+      case 'behind':
+        return `${plural(repo.behind, 'commit')} behind ${repo.upstream || 'its remote'}`;
+      case 'stale':
+        return plural((repo.branches || []).filter((b) => b.stale).length, 'stale branch', 'stale branches');
+      default:
+        return repo.lastCommit ? `Last commit ${age(repo.lastCommit, now)}` : 'No commits yet';
+    }
+  }
+
+  const api = { DAY, STATES, STATE_TITLES, BANDS, plural, age, wholeDays, summarise, hash, weight, placeBlip, glow, reason };
+
 
   if (typeof module !== 'undefined') module.exports = api;
   else root.view = api;
