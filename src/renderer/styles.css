@@ -269,20 +269,24 @@ main { overflow-y: auto; padding: 14px 24px 40px; scrollbar-color: #2c5c4b trans
   .scope-pane { padding: 12px 10px; }
   .legend { gap: 4px 10px; font-size: 12px; }
   main { padding-inline: 18px; }
-  .chips { margin-inline: -18px; padding-inline: 18px; }
+  .chips { gap: 6px; margin-inline: -18px; padding-inline: 18px; }
+  .chip { gap: 5px; padding: 3px 9px; font-size: 13px; }
   .row-line { grid-template-columns: 14px minmax(0, 1.15fr) minmax(0, 1fr); gap: 12px; }
   .on { display: none; }
 }
 
 /* A repo's details */
 .detail { display: grid; gap: 14px; padding: 6px 10px 18px 38px; }
+@media (max-width: 900px) {
+  .detail { padding-left: 8px; } /* a narrow list needs the width more than the indent */
+}
 .facts { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 4px 16px; margin: 0; font-size: 14px; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; overflow-wrap: anywhere; user-select: text; }
 .detail h3 { margin: 0 0 6px; color: var(--muted); font: 600 15px/1.2 "Barlow Condensed", sans-serif; letter-spacing: .02em; }
 .file-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; font-size: 14px; }
 .file { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-.file .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
+.file .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; direction: rtl; text-align: left; } /* a cut path keeps its file name */
 .letter {
   flex: none;
   width: 20px;

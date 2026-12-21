@@ -108,7 +108,9 @@
         const item = el('li', `file s-${f.status === '?' ? 'new' : f.status}`);
         const letter = el('abbr', 'letter', f.status);
         letter.title = fileStatus(f.status);
-        item.append(letter, el('span', 'path', f.path));
+        const path = el('span', 'path', `\u200e${f.path}\u200e`); // marks keep the path in order in its rtl box
+        path.title = f.path;
+        item.append(letter, path);
         list.append(item);
       }
       files.replaceChildren(head, list);
