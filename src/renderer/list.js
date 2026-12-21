@@ -71,6 +71,12 @@
     }
 
     function setOpen(item, open) {
+      // Details are built the first time a row opens, and kept up to date after that.
+      if (open && !item.detail) {
+        item.detail = window.createDetail();
+        item.inner.append(item.detail.node);
+        item.detail.update(item.repo, Date.now());
+      }
       item.row.classList.toggle('open', open);
       item.line.setAttribute('aria-expanded', open);
     }
@@ -84,6 +90,8 @@
       setText(item.why, reason(repo, now));
       setText(item.on, repo.branch ? repo.branch : repo.detached ? 'detached' : '');
       item.on.title = repo.lastCommit ? `Last commit ${age(repo.lastCommit, now)}` : '';
+      if (item.detail) item.detail.update(repo, now);
+
     }
 
     function enter({ row }) {
