@@ -94,7 +94,7 @@
     const box = $('empty');
     box.hidden = !empty;
     $('chips').hidden = Boolean(empty);
-    $('legend').hidden = !state.repos.length;
+    $('legend').hidden = $('legend-note').hidden = !state.repos.length;
     if (empty) {
       box.dataset.kind = empty.kind;
       box.querySelector('h2').textContent = empty.title;
@@ -124,6 +124,7 @@
     const count = document.createElement('b');
     chip.type = 'button';
     chip.className = `chip ${f.id}`;
+    chip.title = f.hint; // chips count facts, so one repo can be in several of them
     label.textContent = f.label;
     chip.append(label, count);
     chip.addEventListener('click', () => { filter = f.id; render(); });

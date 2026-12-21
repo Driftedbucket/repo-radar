@@ -146,6 +146,10 @@ test('the reason line says what needs doing', () => {
   assert.equal(view.reason(repo({ lastCommit: null }), now), 'No commits yet');
 });
 
+test('every filter chip explains what it counts', () => {
+  for (const f of view.FILTERS) assert.ok(f.hint && f.hint.length > 10, f.id);
+});
+
 test('filters look at facts, so one repo can show under several', () => {
   const both = repo({ state: 'uncommitted', unpushed: 2, changes: { staged: 0, unstaged: 1, untracked: 0, conflicted: 0, files: [] } });
   assert.ok(view.inFilter(both, 'attention'));

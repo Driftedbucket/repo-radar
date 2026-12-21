@@ -182,12 +182,12 @@
   // Filters look at the facts, not only the one-word state: a repo with uncommitted files and
   // unpushed commits shows under both.
   const FILTERS = [
-    { id: 'attention', label: 'Needs attention', test: (r) => ['error', 'conflicted', 'uncommitted', 'unpushed', 'behind'].includes(r.state) },
-    { id: 'uncommitted', label: 'Uncommitted', test: (r) => { const c = r.changes || {}; return (c.conflicted || 0) + (c.staged || 0) + (c.unstaged || 0) + (c.untracked || 0) > 0; } },
-    { id: 'unpushed', label: 'Unpushed', test: (r) => (r.unpushed || 0) > 0 || (r.ahead || 0) > 0 },
-    { id: 'stale', label: 'Stale', test: (r) => (r.branches || []).some((b) => b.stale) },
-    { id: 'clean', label: 'Clean', test: (r) => r.state === 'clean' },
-    { id: 'all', label: 'All', test: () => true },
+    { id: 'attention', label: 'Needs attention', hint: 'Repos that could not be read, or have conflicts, uncommitted work, unpushed commits or commits to pull', test: (r) => ['error', 'conflicted', 'uncommitted', 'unpushed', 'behind'].includes(r.state) },
+    { id: 'uncommitted', label: 'Uncommitted', hint: 'Every repo with uncommitted files, even if it has a more pressing problem too', test: (r) => { const c = r.changes || {}; return (c.conflicted || 0) + (c.staged || 0) + (c.unstaged || 0) + (c.untracked || 0) > 0; } },
+    { id: 'unpushed', label: 'Unpushed', hint: 'Every repo with commits that are not pushed, on any branch', test: (r) => (r.unpushed || 0) > 0 || (r.ahead || 0) > 0 },
+    { id: 'stale', label: 'Stale', hint: 'Every repo with at least one stale branch', test: (r) => (r.branches || []).some((b) => b.stale) },
+    { id: 'clean', label: 'Clean', hint: 'Repos with nothing to do', test: (r) => r.state === 'clean' },
+    { id: 'all', label: 'All', hint: 'Every repo found', test: () => true },
   ];
 
   function inFilter(repo, id) {

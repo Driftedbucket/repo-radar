@@ -26,22 +26,23 @@
   </header>
 
   <div class="deck">
-    <!-- Decoration: everything the scope shows is also in the list. -->
-    <aside class="scope-pane" aria-hidden="true">
-      <div class="scope-wrap">
+    <aside class="scope-pane" aria-label="Radar">
+      <!-- Decoration: everything the scope shows is also in the list. -->
+      <div class="scope-wrap" aria-hidden="true">
         <canvas id="scope"></canvas>
         <div id="tip" class="tip" hidden><strong></strong><span></span></div>
         <p id="scan-read" class="scan-read" hidden></p>
       </div>
-      <ul id="legend" class="legend">
-        <li data-state="conflicted"><i class="mark conflicted"></i>Conflicts <b></b></li>
-        <li data-state="uncommitted"><i class="mark uncommitted"></i>Uncommitted <b></b></li>
-        <li data-state="unpushed"><i class="mark unpushed"></i>Unpushed <b></b></li>
-        <li data-state="behind"><i class="mark behind"></i>Behind <b></b></li>
-        <li data-state="stale"><i class="mark stale"></i>Stale <b></b></li>
-        <li data-state="clean"><i class="mark clean"></i>Clean <b></b></li>
-        <li data-state="error"><i class="mark error"></i>Unreadable <b></b></li>
+      <ul id="legend" class="legend" aria-describedby="legend-note">
+        <li data-state="conflicted"><i aria-hidden="true" class="mark conflicted"></i>Conflicts <b></b></li>
+        <li data-state="uncommitted"><i aria-hidden="true" class="mark uncommitted"></i>Uncommitted <b></b></li>
+        <li data-state="unpushed"><i aria-hidden="true" class="mark unpushed"></i>Unpushed <b></b></li>
+        <li data-state="behind"><i aria-hidden="true" class="mark behind"></i>Behind <b></b></li>
+        <li data-state="stale"><i aria-hidden="true" class="mark stale"></i>Stale <b></b></li>
+        <li data-state="clean"><i aria-hidden="true" class="mark clean"></i>Clean <b></b></li>
+        <li data-state="error"><i aria-hidden="true" class="mark error"></i>Unreadable <b></b></li>
       </ul>
+      <p id="legend-note" class="legend-note">One blip per repo, by what needs it most</p>
 
     </aside>
 
