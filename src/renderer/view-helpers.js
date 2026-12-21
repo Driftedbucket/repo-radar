@@ -260,14 +260,17 @@
     return '';
   }
 
-  // Where a branch stands against its upstream.
-  function trackText({ upstream, ahead = 0, behind = 0, gone = false }) {
+  // Where a branch stands against its upstream. A long branch tracked under the same name says
+  // only the remote, so its name is not written twice in a row.
+  function trackText({ upstream, ahead = 0, behind = 0, gone = false, branch = null }) {
     if (gone) return 'upstream gone';
     if (!upstream) return 'not on any remote';
+    const remote = upstream.slice(0, upstream.indexOf('/'));
+    const target = branch && remote && upstream === `${remote}/${branch}` && branch.length > 12 ? remote : upstream;
     const parts = [];
     if (ahead) parts.push(`${ahead} ahead`);
     if (behind) parts.push(`${behind} behind`);
-    return parts.length ? `${parts.join(', ')} of ${upstream}` : `up to date with ${upstream}`;
+    return parts.length ? `${parts.join(', ')} of ${target}` : `up to date with ${target}`;
   }
 
   // Push is offered only when it is a plain fast-forward of the current branch.

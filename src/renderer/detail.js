@@ -9,6 +9,16 @@
     return node;
   }
 
+  // Long branch names may break after a slash or a dash, and nowhere else.
+  function breakable(text) {
+    const span = el('span', 'b-label');
+    for (const part of text.split(/(?<=[\/-])/)) {
+      if (span.childNodes.length) span.append(document.createElement('wbr'));
+      span.append(part);
+    }
+    return span;
+  }
+
   // A branch table cell has less room than the facts above.
   function shortTrack(b) {
     if (b.gone) return 'gone';
@@ -83,14 +93,18 @@
       facts.replaceChildren(...rows.flatMap(([term, value]) => [el('dt', '', term), el('dd', '', value)]));
     }
 
+    // A long list of files starts short, so the branches below stay in reach.
+    const FEW_FILES = 8;
+    let allFiles = false;
     function drawFiles(repo) {
       const c = repo.changes || { files: [] };
       const total = (c.staged || 0) + (c.unstaged || 0) + (c.untracked || 0) + (c.conflicted || 0);
       files.hidden = !c.files.length;
       if (files.hidden) return files.replaceChildren();
-      const head = el('h3', '', `Changed files`);
+      const head = el('h3', '', total > 1 ? `Changed files, ${total}` : 'Changed files');
       const list = el('ul', 'file-list');
-      for (const f of c.files) {
+      const shown = allFiles || c.files.length <= FEW_FILES + 2 ? c.files : c.files.slice(0, FEW_FILES);
+      for (const f of shown) {
         const item = el('li', `file s-${f.status === '?' ? 'new' : f.status}`);
         const letter = el('abbr', 'letter', f.status);
         letter.title = fileStatus(f.status);
@@ -99,7 +113,21 @@
       }
       files.replaceChildren(head, list);
       // The scanner lists at most 50; the counts are always whole.
-      if (total > c.files.length) files.append(el('p', 'more', `and ${total - c.files.length} more`));
+      const unlisted = total - c.files.length;
+      const more = el('p', 'more');
+      if (shown.length < c.files.length) more.append(`and ${total - shown.length} more, `);
+      else if (unlisted > 0) more.append(`and ${unlisted} more not listed here. `);
+      if (c.files.length > shown.length || allFiles) {
+        const toggle = el('button', 'link', allFiles ? 'Show fewer' : `show ${c.files.length - shown.length} of them`);
+        toggle.type = 'button';
+        toggle.addEventListener('click', () => {
+          allFiles = !allFiles;
+          drawFiles(getRepo());
+          files.querySelector('.more .link').focus();
+        });
+        more.append(toggle);
+      }
+      if (more.childNodes.length) files.append(more);
     }
 
     function drawBranches(repo, now) {
@@ -117,7 +145,7 @@
       for (const b of list) {
         const tr = el('tr', b.stale ? 'stale' : '');
         const name = el('td', 'b-name');
-        name.append(el('span', '', b.name));
+        name.append(breakable(b.name));
         if (b.current) name.append(el('span', 'tag', 'current'));
         if (b.stale) name.append(el('span', 'b-why', `Stale: ${staleText(b, now)}`));
         tr.append(

@@ -202,6 +202,10 @@ test('tracking text says where a branch stands', () => {
   assert.equal(view.trackText({ upstream: 'origin/main' }), 'up to date with origin/main');
   assert.equal(view.trackText({ upstream: 'origin/main', ahead: 2, behind: 1 }), '2 ahead, 1 behind of origin/main');
   assert.equal(view.trackText({ upstream: null }), 'not on any remote');
+  const long = 'feature/index-card-photos-and-drag-to-reorder';
+  assert.equal(view.trackText({ upstream: `origin/${long}`, branch: long, ahead: 1 }), '1 ahead of origin');
+  assert.equal(view.trackText({ upstream: 'origin/main', branch: 'main' }), 'up to date with origin/main', 'short names stay whole');
+  assert.equal(view.trackText({ upstream: `upstream/other-${long}`, branch: long }), `up to date with upstream/other-${long}`);
   assert.equal(view.trackText({ upstream: null, gone: true }), 'upstream gone');
 });
 
