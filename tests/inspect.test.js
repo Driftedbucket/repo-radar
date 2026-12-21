@@ -57,3 +57,52 @@ test('the remote is shown without the credentials in its URL', async () => {
   const r = await inspectRepo(dir);
   assert.equal(r.remote, 'github.com/me/secret');
 });
+
+test('commits ahead of and behind the upstream', async () => {
+  const { remote, dir } = withRemote(base, 'apart');
+  const other = path.join(base, 'apart-other');
+  git(base, ['clone', '-q', remote, other]);
+  commit(other, 'theirs');
+  git(other, ['push', '-q']);
+  git(dir, ['fetch', '-q']); // the test fetches; the scanner never does
+  const behind = await inspectRepo(dir);
+  assert.deepEqual([behind.ahead, behind.behind, behind.unpushed, behind.state], [0, 1, 0, 'behind']);
+  commit(dir, 'mine one');
+  commit(dir, 'mine two');
+  const both = await inspectRepo(dir);
+  assert.deepEqual([both.ahead, both.behind, both.unpushed, both.state], [2, 1, 2, 'unpushed']);
+  assert.deepEqual([both.branches[0].ahead, both.branches[0].behind, both.branches[0].unpushed], [2, 1, 2]);
+});
+
+test('a branch never pushed has all its own commits unpushed', async () => {
+  const { dir } = withRemote(base, 'local-branch');
+  git(dir, ['checkout', '-q', '-b', 'feat/cart']);
+  commit(dir, 'cart one');
+  commit(dir, 'cart two');
+  commit(dir, 'cart three');
+  git(dir, ['checkout', '-q', 'main']);
+  const r = await inspectRepo(dir);
+  assert.equal(r.unpushed, 3);
+  assert.equal(r.state, 'unpushed');
+  const cart = r.branches.find((b) => b.name === 'feat/cart');
+  assert.deepEqual([cart.upstream, cart.unpushed, cart.ahead, cart.current], [null, 3, 0, false]);
+  assert.equal(r.branches[0].name, 'main', 'current branch first');
+});
+
+test('commits pushed to any remote branch are not unpushed', async () => {
+  const { dir } = withRemote(base, 'pushed-elsewhere');
+  git(dir, ['checkout', '-q', '-b', 'feat/a']);
+  commit(dir, 'a');
+  git(dir, ['push', '-q', 'origin', 'feat/a:refs/heads/backup']);
+  const r = await inspectRepo(dir);
+  assert.equal(r.unpushed, 0);
+});
+
+test('a repo with commits and no remote is unpushed', async () => {
+  const dir = path.join(base, 'no-remote');
+  git(base, ['init', '-q', dir]);
+  commit(dir, 'one');
+  commit(dir, 'two');
+  const r = await inspectRepo(dir);
+  assert.deepEqual([r.remote, r.upstream, r.unpushed, r.state], [null, null, 2, 'unpushed']);
+});

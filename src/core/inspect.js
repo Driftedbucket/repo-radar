@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const path = require('path');
 const { createGit } = require('./git');
-const { parseStatus, parseRefs, parseConfig, cleanRemote, REF_FORMAT } = require('./parse');
+const { parseStatus, parseRefs, parseConfig, cleanRemote, parseRevList, countUnpushed, REF_FORMAT } = require('./parse');
 const { stateOf } = require('./classify');
 
 const idOf = (root) => crypto.createHash('sha1').update(root).digest('hex').slice(0, 12);
@@ -34,6 +34,18 @@ function remoteOf(config) {
   return cleanRemote(url);
 }
 
+// Unpushed commits are listed up to this many. A repo whose remote was removed can have its whole
+// history unpushed, and the window only needs to know it is a lot.
+const MAX_UNPUSHED = 5000;
+
+// Every commit on a local branch that no remote has. A detached HEAD counts too: commits made
+// there are the easiest of all to lose.
+async function unpushedCommits(git, root, { detached }) {
+  const args = ['rev-list', '--parents', `--max-count=${MAX_UNPUSHED}`, '--branches'];
+  if (detached) args.push('HEAD');
+  return parseRevList(await git.run(root, [...args, '--not', '--remotes']));
+}
+
 // Reads one repo's state. Never changes the repo, never touches the network, never throws.
 async function inspectRepo(root, { git = createGit(), now = Date.now(), staleDays = 30 } = {}) {
   const report = blankReport(root, now);
@@ -56,8 +68,16 @@ async function inspectRepo(root, { git = createGit(), now = Date.now(), staleDay
       changes: status.changes,
       stashes: status.stashes,
     });
+    const hasCommits = status.oid !== null || branches.length > 0;
+    const parents = hasCommits ? await unpushedCommits(git, root, status) : new Map();
+    report.unpushed = parents.size;
     report.branches = branches.map(({ oid, ...b }) => ({
-      ...b, current: b.name === status.branch, unpushed: 0, merged: false, stale: false, staleReason: null,
+      ...b,
+      current: b.name === status.branch,
+      unpushed: countUnpushed(parents, oid),
+      merged: false,
+      stale: false,
+      staleReason: null,
     }));
     report.branches.sort((a, b) => (b.current - a.current) || (b.lastCommit - a.lastCommit) || a.name.localeCompare(b.name));
     const dates = report.branches.map((b) => b.lastCommit).filter((d) => d != null);
@@ -70,4 +90,4 @@ async function inspectRepo(root, { git = createGit(), now = Date.now(), staleDay
   return report;
 }
 
-module.exports = { inspectRepo, idOf };
+module.exports = { inspectRepo, idOf, MAX_UNPUSHED };
