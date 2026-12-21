@@ -18,7 +18,7 @@ test('lists repos with waiting work, each with open folder', () => {
   menu[0].submenu[0].click();
   assert.deepEqual(calls, ['a']);
   assert.equal(menu[2].type, 'separator');
-  assert.deepEqual(menu.slice(3).map((i) => i.label), ['Rescan', 'Show repo-radar', 'Quit']);
+  assert.deepEqual(menu.slice(3).map((i) => i.label), ['Rescan', 'Daily reminder about unpushed work', 'Show repo-radar', 'Quit']);
 });
 
 test('says so when nothing is waiting', () => {
@@ -50,4 +50,13 @@ test('short reasons', () => {
   assert.equal(reason({ state: 'conflicted', changes: changes({ conflicted: 1 }) }), '1 conflict');
   assert.equal(reason({ state: 'unpushed', remote: null, unpushed: 12 }), '12 commits, no remote');
   assert.equal(reason({ state: 'behind', behind: 3 }), '3 behind');
+});
+
+test('the reminder switch shows and sets the setting', () => {
+  const set = [];
+  const menu = trayTemplate({ repos: [], scanning: false, settings: { remind: true } }, { setRemind: (on) => set.push(on) });
+  const item = menu.find((i) => i.type === 'checkbox');
+  assert.equal(item.checked, true);
+  item.click({ checked: false });
+  assert.deepEqual(set, [false]);
 });

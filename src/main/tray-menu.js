@@ -25,7 +25,7 @@ function tooltip({ repos, scanning, progress }) {
   return `repo-radar: ${count} ${count === 1 ? 'repo needs' : 'repos need'} attention`;
 }
 
-function trayTemplate({ repos, scanning }, { show, openFolder, rescan, quit }) {
+function trayTemplate({ repos, scanning, settings }, { show, openFolder, rescan, quit, setRemind }) {
   const waiting = needsAttention(repos);
   const items = waiting.slice(0, MAX_ITEMS).map((r) => ({
     label: `${r.name.replace(/&/g, '&&')}  ·  ${reason(r)}`,
@@ -37,6 +37,8 @@ function trayTemplate({ repos, scanning }, { show, openFolder, rescan, quit }) {
     ...items,
     { type: 'separator' },
     { label: scanning ? 'Scanning…' : 'Rescan', enabled: !scanning, click: rescan },
+    { label: 'Daily reminder about unpushed work', type: 'checkbox', checked: Boolean(settings && settings.remind),
+      click: (item) => setRemind(item.checked) },
     { label: 'Show repo-radar', click: show },
     { label: 'Quit', click: quit },
   ];

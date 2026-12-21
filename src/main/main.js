@@ -1,12 +1,13 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell, Tray } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, shell, Tray } = require('electron');
 const { createMonitor } = require('../core/monitor');
 const { createSettings } = require('../core/settings');
 const { createActions } = require('../core/actions');
 const { trayTemplate, tooltip } = require('./tray-menu');
 const { createOpeners } = require('./open');
+const { createReminder } = require('./reminder');
 
 const ROOT = path.join(__dirname, '..', '..');
 const ICON = path.join(ROOT, 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
@@ -24,6 +25,7 @@ let monitor = null;
 let settings = null;
 let actions = null;
 let openers = null;
+let reminder = null;
 let placement = null;
 let quitting = false;
 
@@ -49,9 +51,30 @@ function loadCore() {
 }
 
 const onUpdate = () => {
-  send('state', state());
+  const latest = state();
+  send('state', latest);
   updateTray();
+  if (reminder) reminder.check(latest);
 };
+
+// The time of the last nudge lives beside the settings, so a restart does not nudge again.
+function createDailyReminder(dir) {
+  const file = path.join(dir, 'reminded.json');
+  return createReminder({
+    enabled: () => settings.get().remind && Notification.isSupported(),
+    lastAt: () => {
+      try { return JSON.parse(fs.readFileSync(file, 'utf8')).at || null; } catch { return null; }
+    },
+    saveLast: (at) => {
+      try { fs.writeFileSync(file, JSON.stringify({ at })); } catch (err) { console.error('repo-radar:', err.message); }
+    },
+    show: ({ title, body }) => {
+      const note = new Notification({ title, body, icon: ICON, silent: true });
+      note.on('click', showWindow);
+      note.show();
+    },
+  });
+}
 
 // A pretend machine: the same repos every time, inspected slowly enough to watch them arrive.
 function createDemo() {
@@ -99,6 +122,7 @@ function createReal() {
   });
   actions = createActions({ find: monitor.find, refresh: monitor.rescanOne, git: core.createGit({ timeoutMs: NETWORK_TIMEOUT_MS }) });
   openers = createOpeners({ openPath: shell.openPath });
+  reminder = createDailyReminder(app.getPath('userData'));
   return true;
 }
 
@@ -142,6 +166,10 @@ function updateTray() {
     show: showWindow,
     openFolder: (id) => (DEMO ? null : withRepo(id, openers.openFolder)),
     rescan: () => monitor.rescan(),
+    setRemind: (on) => {
+      settings.setRemind(on);
+      onUpdate();
+    },
     quit: () => app.quit(),
   })));
 }
