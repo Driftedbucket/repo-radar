@@ -151,7 +151,7 @@
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       const c = size / 2;
       const R = c - 26;
-      const s = Math.max(3.5, size / 110);
+      const s = Math.max(3.5, size / 95);
       if (!still()) drawSweep(c, R);
       drawProgress(c, R);
       for (const blip of blips) {
