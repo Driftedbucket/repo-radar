@@ -26,7 +26,7 @@ function git(cwd, args, { date } = {}) {
 }
 
 function tempDir(prefix = 'repo-radar-') {
-  return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+  return fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
 }
 
 function write(dir, file, text = 'x\n') {

@@ -10,11 +10,15 @@ const IGNORED = ['node_modules', 'vendor', '.venv', 'venv', 'dist', 'build', 'ta
 async function findRepos(roots, { maxDepth = 4, ignore = [], home = os.homedir(), platform = process.platform, fs = fsp } = {}) {
   // Windows and macOS folders are case-insensitive.
   const key = platform === 'linux' ? (p) => p : (p) => p.toLowerCase();
+  // The walk compares real paths, so home and ignored paths must be real too: on Windows a path
+  // can arrive in its short 8.3 form (C:\Users\RUNNER~1) or through a junction.
+  const real = async (p) => fs.realpath(path.resolve(p)).catch(() => path.resolve(p));
   const names = new Set([...IGNORED, ...ignore.filter((i) => !/[\\/]/.test(i))].map(key));
-  const paths = new Set(ignore.filter((i) => /[\\/]/.test(i)).map((i) => key(path.resolve(i))));
-  const homeKey = home ? key(path.resolve(home)) : null;
+  const paths = new Set(await Promise.all(ignore.filter((i) => /[\\/]/.test(i)).map(async (i) => key(await real(i)))));
+  const realHome = home ? await real(home) : null;
+  const homeKey = realHome ? key(realHome) : null;
   // Tools keep caches and synced settings as repos in here; none of them is the user's work.
-  if (home) for (const name of ['AppData', 'Library']) paths.add(key(path.join(path.resolve(home), name)));
+  if (realHome) for (const name of ['AppData', 'Library']) paths.add(key(path.join(realHome, name)));
   const skip = (name, full) => name.startsWith('.') || names.has(key(name)) || paths.has(key(full));
   const found = new Set();
   // Folders already walked, by real path, with the depth they were reached at. Links and
@@ -55,8 +59,8 @@ async function findRepos(roots, { maxDepth = 4, ignore = [], home = os.homedir()
     }
   }
 
-  const real = await Promise.all(roots.map((root) => realDir(path.resolve(root))));
-  await Promise.all(real.filter(Boolean).map((root) => walk(root, 0)));
+  const realRoots = await Promise.all(roots.map((root) => realDir(path.resolve(root))));
+  await Promise.all(realRoots.filter(Boolean).map((root) => walk(root, 0)));
   return [...found].sort();
 }
 
