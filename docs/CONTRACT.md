@@ -34,7 +34,9 @@ const { stateOf, summarise } = require('./classify');
 
 A folder is a repo when it holds `.git` (a folder, or a file for worktrees and submodules). The
 home folder itself is never a repo, and the walk does not go into a repo's own subfolders, nor into
-`node_modules`, `vendor`, `.venv`, `venv`, `dist`, `build`, `target`, or any folder starting with `.`.
+`node_modules`, `vendor`, `.venv`, `venv`, `dist`, `build`, `target`, or any folder starting with `.`,
+nor into the home folder's own `AppData` (Windows) and `Library` (macOS), where tools keep caches
+that are git repos.
 
 ### RepoReport
 
@@ -54,7 +56,7 @@ home folder itself is never a repo, and the walk does not go into a repo's own s
   },
   stashes: 0,
   branches: [Branch],          // local branches, current first, then newest first
-  unpushed: 0,                 // commits on local branches that no remote has
+  unpushed: 0,                 // commits on local branches (or a detached HEAD) that no remote has
   lastCommit: 1734567890000 | null,   // ms, newest commit on any local branch
   state: 'uncommitted',        // see below
   error: null | 'not a git repository' | ...,
