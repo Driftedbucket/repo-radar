@@ -86,7 +86,7 @@ const pushAnswers = { 'config --get branch.main.remote': 'origin\n', 'config --g
 test('pushes the current branch to its own upstream', async () => {
   const { actions, world } = setup({ answers: pushAnswers });
   assert.deepEqual(await actions.push('r1'), { ok: true, message: 'Pushed 2 commits from main to origin/main.' });
-  assert.equal(world.calls.at(-1), 'push origin refs/heads/main:refs/heads/main');
+  assert.equal(world.calls.at(-1), 'push -- origin refs/heads/main:refs/heads/main');
   assert.equal(world.refreshes, 2, 'checks before and rescans after');
 });
 
@@ -120,7 +120,7 @@ test('refuses to push without an upstream, with nothing to push, or when detache
 });
 
 test('a rejected push says why', async () => {
-  const answers = { ...pushAnswers, 'push origin refs/heads/main:refs/heads/main': Object.assign(new Error('x'), { stderr: 'error: failed to push some refs to github.com/me/shop\n' }) };
+  const answers = { ...pushAnswers, 'push -- origin refs/heads/main:refs/heads/main': Object.assign(new Error('x'), { stderr: 'error: failed to push some refs to github.com/me/shop\n' }) };
   const { actions } = setup({ answers });
   assert.deepEqual(await actions.push('r1'), { ok: false, message: 'failed to push some refs to github.com/me/shop' });
 });
@@ -139,7 +139,7 @@ test('deletes a stale branch with -d', async () => {
   const seen = withBranches(stale('feat/old'));
   const { actions, world } = setup({ seen, answers: headIsMain });
   assert.deepEqual(await actions.deleteBranch('r1', 'feat/old'), { ok: true, message: 'Deleted feat/old.' });
-  assert.equal(world.calls.at(-1), 'branch -d feat/old');
+  assert.equal(world.calls.at(-1), 'branch -d -- feat/old');
   assert.ok(!world.calls.some((c) => c.includes('-D')));
 });
 
@@ -169,8 +169,21 @@ test('refuses a branch that is no longer stale', async () => {
 
 test('explains when git keeps an unmerged branch', async () => {
   const err = Object.assign(new Error('x'), { stderr: "error: the branch 'spike' is not fully merged.\nhint: If you are sure you want to delete it, run 'git branch -D spike'\n" });
-  const { actions } = setup({ seen: withBranches(stale('spike', { staleReason: 'old' })), answers: { ...headIsMain, 'branch -d spike': err } });
+  const { actions } = setup({ seen: withBranches(stale('spike', { staleReason: 'old' })), answers: { ...headIsMain, 'branch -d -- spike': err } });
   const result = await actions.deleteBranch('r1', 'spike');
   assert.equal(result.ok, false);
   assert.match(result.message, /not merged, so git kept it/);
+});
+
+test('a branch or remote named like an option is passed to git after --', async () => {
+  const { actions, world } = setup({ seen: withBranches(stale('-D'), stale('--force')), answers: headIsMain });
+  await actions.deleteBranch('r1', '-D');
+  await actions.deleteBranch('r1', '--force');
+  assert.deepEqual(world.calls.filter((c) => c.startsWith('branch')), ['branch -d -- -D', 'branch -d -- --force']);
+  const { actions: a2, world: w2 } = setup({
+    seen: repo(),
+    answers: { 'config --get branch.main.remote': '--receive-pack=calc\n', 'config --get branch.main.merge': 'refs/heads/main\n' },
+  });
+  await a2.push('r1');
+  assert.equal(w2.calls.at(-1), 'push -- --receive-pack=calc refs/heads/main:refs/heads/main');
 });

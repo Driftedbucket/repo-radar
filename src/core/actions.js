@@ -73,7 +73,8 @@ function createActions({ find, refresh, git }) {
       const remote = await config(`branch.${now.branch}.remote`);
       const merge = await config(`branch.${now.branch}.merge`);
       if (!remote || remote === '.' || !merge.startsWith('refs/heads/')) return fail(`${now.branch} has no upstream on a remote to push to.`);
-      await git.run(now.root, ['push', remote, `refs/heads/${now.branch}:${merge}`]);
+      // `--` ends the options: a remote name from the repo's config can never be read as one.
+      await git.run(now.root, ['push', '--', remote, `refs/heads/${now.branch}:${merge}`]);
       return ok(`Pushed ${plural(now.ahead, 'commit')} from ${now.branch} to ${now.upstream}.`);
     }),
 
@@ -89,7 +90,8 @@ function createActions({ find, refresh, git }) {
       if (!branch.stale) return fail(`${name} is not stale any more.`);
       if ((await defaultBranches(now.root)).includes(name)) return fail(`${name} is the default branch.`);
       try {
-        await git.run(now.root, ['branch', '-d', name]);
+        // `--`: a branch file named -D or --force made by hand is still only a name.
+        await git.run(now.root, ['branch', '-d', '--', name]);
       } catch (err) {
         if (/not fully merged/.test(gitError(err))) {
           return fail(`${name} has commits that are not merged, so git kept it. Use git branch -D yourself if you are sure.`);
