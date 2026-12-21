@@ -142,7 +142,30 @@
       loaded = true;
     }
 
+    // Arrow keys walk the group heads and rows that can be seen, like a menu.
+    function stops() {
+      return [...container.querySelectorAll('.group-head, .row-line')]
+        .filter((node) => node.getClientRects().length && !node.closest('[inert]'));
+    }
+    container.addEventListener('keydown', (event) => {
+      const moves = { ArrowDown: 1, ArrowUp: -1, Home: -Infinity, End: Infinity };
+      if (!(event.key in moves) || event.altKey || event.ctrlKey) return;
+      const all = stops();
+      const at = all.indexOf(document.activeElement);
+      if (at < 0) return;
+      event.preventDefault();
+      const step = moves[event.key];
+      const next = Number.isFinite(step) ? Math.max(0, Math.min(all.length - 1, at + step)) : step < 0 ? 0 : all.length - 1;
+      all[next].focus();
+      all[next].scrollIntoView({ block: 'nearest' });
+    });
+
     return {
+      focusFirst() {
+        const first = stops().find((node) => node.classList.contains('row-line'));
+        if (first) first.focus();
+        return first;
+      },
       render,
       tick() {
         const now = Date.now();

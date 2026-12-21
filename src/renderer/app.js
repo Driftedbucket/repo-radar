@@ -168,6 +168,11 @@
     if (event.key === '/' && !typing) {
       event.preventDefault();
       search.select();
+    } else if (event.target === search && (event.key === 'ArrowDown' || event.key === 'Enter')) {
+      // From the search box, Down or Enter goes to the first repo that matches.
+      const first = list.focusFirst();
+      if (first && event.key === 'Enter' && $('groups').querySelectorAll('.row:not([hidden])').length === 1) first.click();
+      if (first) event.preventDefault();
     } else if (event.key === 'Escape' && document.activeElement === search) {
       search.value = '';
       search.blur();
