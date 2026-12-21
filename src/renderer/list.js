@@ -76,7 +76,7 @@
     // Text cut short by its column shows whole on hover. Measured only when the pointer arrives,
     // so a scan never pays for the layout.
     function explain(item) {
-      const cut = (node) => node.scrollWidth > node.clientWidth + 1;
+      const cut = (node) => node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1;
       const { repo } = item;
       item.name.title = cut(item.name) ? repo.name : '';
       item.place.title = repo.root; // the shortened folder always has more to say
