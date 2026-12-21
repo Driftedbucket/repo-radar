@@ -45,6 +45,14 @@
     <main id="main">
       <div id="chips" class="chips" role="group" aria-label="Show repos"></div>
       <p id="verdict" class="verdict" aria-live="polite" hidden></p>
+      <section id="empty" class="empty" hidden>
+        <h2></h2>
+        <p></p>
+        <div class="empty-actions">
+          <button class="btn primary" type="button" data-act="addRoot">Add folder</button>
+          <button class="btn" type="button" data-act="rescan">Rescan</button>
+        </div>
+      </section>
       <div id="groups"></div>
 
     </main>

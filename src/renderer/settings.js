@@ -60,6 +60,7 @@
         dialog.showModal();
       },
       draw() { if (dialog.open) draw(); },
+      addRoot: () => change(() => api.addRoot(), 'Could not add a folder'),
     };
   };
 })();

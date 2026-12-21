@@ -89,6 +89,18 @@
     scope.sync(state.repos, visible);
     renderChips(view.filterCounts(state.repos.filter((r) => view.matches(r, query))));
 
+    const empty = view.emptyState(state);
+    const box = $('empty');
+    box.hidden = !empty;
+    $('chips').hidden = Boolean(empty);
+    $('legend').hidden = !state.repos.length;
+    if (empty) {
+      box.dataset.kind = empty.kind;
+      box.querySelector('h2').textContent = empty.title;
+      box.querySelector('p').textContent = empty.text;
+      for (const b of box.querySelectorAll('button')) b.hidden = !empty.actions.includes(b.dataset.act);
+    }
+
     const verdict = $('verdict');
     verdict.hidden = !state.repos.length || visible.size > 0;
     verdict.textContent = query.trim()
@@ -136,6 +148,8 @@
     },
   });
   $('open-settings').addEventListener('click', () => settings.open());
+  $('empty').querySelector('[data-act=addRoot]').addEventListener('click', () => settings.addRoot());
+  $('empty').querySelector('[data-act=rescan]').addEventListener('click', () => $('rescan').click());
 
   $('rescan').addEventListener('click', async () => {
     $('rescan').disabled = true;

@@ -184,3 +184,15 @@ test('only fresh trouble pings', () => {
   assert.deepEqual(view.newProblems(a, b), ['x', 'z', 'n']);
   assert.deepEqual(view.newProblems(b, b), []);
 });
+
+test('an empty window says what to do next', () => {
+  const s = (over) => ({ repos: [], scanning: false, settings: { roots: ['~/code'], staleDays: 30 }, ...over });
+  assert.equal(view.emptyState(null), null);
+  assert.equal(view.emptyState(s({ repos: [repo()] })), null);
+  assert.equal(view.emptyState(s({ settings: { roots: [] } })).kind, 'noroots');
+  assert.equal(view.emptyState(s({ scanning: true })).kind, 'scanning');
+  const none = view.emptyState(s({}));
+  assert.equal(none.kind, 'norepos');
+  assert.match(none.text, /~\/code/);
+  assert.deepEqual(none.actions, ['addRoot', 'rescan']);
+});

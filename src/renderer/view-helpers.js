@@ -229,7 +229,23 @@
     }).map((r) => r.id);
   }
 
-  const api = { DAY, STATES, NEEDS_YOU, summaryLine, nearest, newProblems, fileStatus, staleText, trackText, canPush, cleanError,
+  // What an empty window should say, and offer, before there is any repo to show.
+  function emptyState(state) {
+    if (!state || state.repos.length) return null;
+    const roots = (state.settings && state.settings.roots) || [];
+    if (!roots.length) {
+      return { kind: 'noroots', title: 'Choose a folder to sweep',
+        text: 'repo-radar has no folders to look in yet. Add the one where you keep your code.', actions: ['addRoot'] };
+    }
+    if (state.scanning) {
+      return { kind: 'scanning', title: 'Sweeping your folders', text: 'Repos show up here as they are found.', actions: [] };
+    }
+    return { kind: 'norepos', title: 'No git repos found',
+      text: `Nothing in ${roots.join(', ')} has a .git folder. Add another folder, or rescan if you just cloned something.`,
+      actions: ['addRoot', 'rescan'] };
+  }
+
+  const api = { DAY, STATES, NEEDS_YOU, summaryLine, nearest, newProblems, emptyState, fileStatus, staleText, trackText, canPush, cleanError,
 
  STATE_TITLES, BANDS, FILTERS, plural, age, wholeDays, summarise, hash, weight, placeBlip, glow, reason,
     inFilter, filterCounts, matches };
