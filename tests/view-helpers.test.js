@@ -57,6 +57,43 @@ test('blips sit in their state\'s band, closer to the centre the more is at risk
   assert.ok(many.r < few.r);
 });
 
+test('a thousand changed files sits deeper than thirty', () => {
+  const files = (n) => repo({ state: 'uncommitted', changes: { staged: 0, unstaged: n, untracked: 0, conflicted: 0 } });
+  assert.ok(view.weight(files(1016)) > view.weight(files(30)));
+  assert.ok(view.weight(files(30)) > view.weight(files(2)));
+  assert.equal(view.weight(files(5000)), 1);
+});
+
+test('crowded blips are spread apart and stay in their band', () => {
+  const many = Array.from({ length: 24 }, (_, i) => repo({ id: `r${i}`, state: 'uncommitted',
+    changes: { staged: 0, unstaged: 900 + i, untracked: 0, conflicted: 0 } }));
+  const placed = many.map((r) => ({ id: r.id, state: r.state, ...view.placeBlip(r) }));
+  const spread = view.spreadBlips(placed, 0.05);
+  const xy = spread.map((b) => [Math.sin(b.angle) * b.r, -Math.cos(b.angle) * b.r]);
+  for (let i = 0; i < xy.length; i++) {
+    const [lo, hi] = view.BANDS.uncommitted;
+    assert.ok(spread[i].r >= lo - 1e-9 && spread[i].r <= hi + 1e-9);
+    assert.ok(spread[i].angle >= 0 && spread[i].angle < Math.PI * 2);
+    for (let j = i + 1; j < xy.length; j++) {
+      const d = Math.hypot(xy[i][0] - xy[j][0], xy[i][1] - xy[j][1]);
+      assert.ok(d > 0.045, `${spread[i].id} and ${spread[j].id} are ${d.toFixed(3)} apart`);
+    }
+  }
+});
+
+test('spreading is deterministic and ignores arrival order', () => {
+  const placed = ['a', 'b', 'c', 'd'].map((id) => ({ id, state: 'uncommitted', angle: 1, r: 0.3 }));
+  const one = view.spreadBlips(placed);
+  const two = view.spreadBlips([...placed].reverse()).reverse();
+  assert.deepEqual(one, two);
+  assert.notEqual(one[0].angle, one[1].angle);
+});
+
+test('blips with room to spare do not move', () => {
+  const placed = [{ id: 'a', state: 'clean', angle: 0.5, r: 0.9 }, { id: 'b', state: 'clean', angle: 3, r: 0.9 }];
+  assert.deepEqual(view.spreadBlips(placed), placed);
+});
+
 test('urgent states sit nearer the centre than calm ones', () => {
   const mid = (s) => (view.BANDS[s][0] + view.BANDS[s][1]) / 2;
   assert.ok(mid('conflicted') < mid('uncommitted'));

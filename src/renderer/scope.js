@@ -8,7 +8,7 @@
     { r: 1, label: 'clean' },
   ];
 
-  const { placeBlip, glow, nearest, reason } = window.view;
+  const { placeBlip, spreadBlips, glow, nearest, reason } = window.view;
   const TURN_MS = 4800;
   const SCAN_TURN_MS = 2200; // the scope spins up while a scan is running
   const FRAME_MS = 1000 / 30; // a scope does not need more, and the fan stays quiet
@@ -262,9 +262,21 @@
     calm.addEventListener('change', settle);
 
     // Repos the list is not showing stay on the scope, faint, so the picture does not jump about.
+    // Spreading costs a little, so it runs again only when a repo moves band or comes and goes.
+    let spreadKey = '';
+    let spread = new Map();
     function sync(repos, visible) {
+      const placed = repos.map((repo) => ({ id: repo.id, state: repo.state, ...placeBlip(repo) }));
+      const key = placed.map((p) => `${p.id}:${p.state}:${p.r}`).join('|');
+      if (key !== spreadKey) {
+        spreadKey = key;
+        spread = new Map(spreadBlips(placed).map((p) => [p.id, p]));
+      }
       const old = new Map(blips.map((b) => [b.id, b]));
-      blips = repos.map((repo) => ({ ...old.get(repo.id), id: repo.id, repo, state: repo.state, shown: !visible || visible.has(repo.id), ...placeBlip(repo) }));
+      blips = repos.map((repo) => {
+        const { angle, r } = spread.get(repo.id);
+        return { ...old.get(repo.id), id: repo.id, repo, state: repo.state, shown: !visible || visible.has(repo.id), angle, r };
+      });
       draw();
     }
 
