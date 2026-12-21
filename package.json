@@ -1,0 +1,20 @@
+{
+  "name": "repo-radar",
+  "productName": "repo-radar",
+  "version": "1.0.0",
+  "description": "Sweeps every git repo on your machine for uncommitted work, unpushed commits and stale branches.",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "demo": "electron . --demo",
+    "test": "node --test \"tests/**/*.test.js\""
+  },
+  "license": "MIT",
+  "private": true,
+  "author": "Driftedbucket",
+  "repository": "github:Driftedbucket/repo-radar",
+  "devDependencies": {
+    "electron": "^45.8.1",
+    "electron-builder": "^26.18.0"
+  }
+}
