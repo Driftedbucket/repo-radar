@@ -1,12 +1,22 @@
 // What opens under a repo's row: where it stands, the files it has changed, and its branches.
 (function () {
-  const { age, plural, fileStatus, trackText } = window.view;
+  const { age, plural, fileStatus, trackText, staleText } = window.view;
 
   function el(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
     if (text !== undefined) node.textContent = text;
     return node;
+  }
+
+  // A branch table cell has less room than the facts above.
+  function shortTrack(b) {
+    if (b.gone) return 'gone';
+    if (!b.upstream) return 'local only';
+    const parts = [];
+    if (b.ahead) parts.push(`${b.ahead} ahead`);
+    if (b.behind) parts.push(`${b.behind} behind`);
+    return parts.length ? parts.join(', ') : 'up to date';
   }
 
   // The scan time changes every sweep; nothing else means the panel needs drawing again.
@@ -18,7 +28,8 @@
     const node = el('div', 'detail');
     const facts = el('dl', 'facts');
     const files = el('section', 'files');
-    node.append(facts, files);
+    const branches = el('section', 'branches');
+    node.append(facts, files, branches);
     let drawn = '';
     let drawnHour = -1;
 
@@ -55,6 +66,36 @@
       if (total > c.files.length) files.append(el('p', 'more', `and ${total - c.files.length} more`));
     }
 
+    function drawBranches(repo, now) {
+      const list = repo.branches || [];
+      branches.hidden = list.length < 2; // one branch says nothing the facts above do not
+      if (branches.hidden) return branches.replaceChildren();
+      const stale = list.filter((b) => b.stale).length;
+      const head = el('h3', '', stale ? `Branches, ${stale} stale` : 'Branches');
+      const table = el('table', 'branch-table');
+      const thead = el('thead');
+      const titles = el('tr');
+      for (const t of ['Branch', 'On the remote', 'Unpushed', 'Last commit', 'Stale']) titles.append(el('th', '', t));
+      thead.append(titles);
+      const body = el('tbody');
+      for (const b of list) {
+        const tr = el('tr', b.stale ? 'stale' : '');
+        const name = el('td', 'b-name');
+        name.append(el('span', '', b.name));
+        if (b.current) name.append(el('span', 'tag', 'current'));
+        tr.append(
+          name,
+          el('td', 'b-track', shortTrack(b)),
+          el('td', b.unpushed ? 'b-num warn' : 'b-num', b.unpushed ? String(b.unpushed) : '0'),
+          el('td', 'b-age', age(b.lastCommit, now)),
+          el('td', 'b-why', b.stale ? staleText(b, now) : ''),
+        );
+        body.append(tr);
+      }
+      table.append(thead, body);
+      branches.replaceChildren(head, table);
+    }
+
     return {
       node,
       update(repo, now) {
@@ -65,6 +106,8 @@
         drawnHour = hour;
         drawFacts(repo, now);
         drawFiles(repo);
+        drawBranches(repo, now);
+
       },
     };
   };
