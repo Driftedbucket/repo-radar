@@ -140,3 +140,42 @@ test('a shorter interval after a long pause scans at once', async () => {
   await until(() => world.inspected.length === 2);
   monitor.stop();
 });
+
+test('one repo failing does not stop the scan', async () => {
+  const { monitor } = setup({ roots: ['/a', '/b', '/c'], states: { '/b': new Error('git exploded') } });
+  await monitor.rescan();
+  const repos = monitor.latest().repos;
+  assert.equal(repos.length, 3);
+  assert.equal(repos[0].root, '/b');
+  assert.equal(repos[0].state, 'error');
+  assert.equal(repos[0].error, 'git exploded');
+  assert.match(repos[0].id, /^[0-9a-f]{12}$/);
+});
+
+test('a failed discovery keeps the repos it already knew', async () => {
+  let fail = false;
+  const { monitor } = setup({ discover: async () => { if (fail) throw new Error('disk gone'); return ['/a']; } });
+  await monitor.rescan();
+  fail = true;
+  await monitor.rescan();
+  assert.equal(monitor.latest().repos.length, 1);
+});
+
+test('rescans one repo by id and publishes it', async () => {
+  const { monitor, world } = setup({ roots: ['/a', '/b'] });
+  await monitor.rescan();
+  world.states['/a'] = 'uncommitted';
+  const sent = world.updates.length;
+  const fresh = await monitor.rescanOne('id-/a');
+  assert.equal(fresh.state, 'uncommitted');
+  assert.equal(monitor.find('id-/a').state, 'uncommitted');
+  assert.equal(world.updates.length, sent + 1);
+  assert.equal(world.inspected.length, 3);
+});
+
+test('an unknown id is not rescanned', async () => {
+  const { monitor, world } = setup();
+  await monitor.rescan();
+  assert.equal(await monitor.rescanOne('nope'), null);
+  assert.equal(world.inspected.length, 2);
+});

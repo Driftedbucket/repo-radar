@@ -135,8 +135,24 @@ function createMonitor({
     schedule();
   }
 
+  const find = (id) => [...reports.values()].find((r) => r.id === id) || null;
+
+  // Inspects one repo again, after an action or when asked. Resolves to its fresh report, or null
+  // when the id is not in the list.
+  async function rescanOne(id) {
+    const known = find(id);
+    if (!known) return null;
+    const fresh = await inspectOne(known.root, getSettings());
+    if (!reports.has(known.root)) return null; // a full scan dropped it meanwhile
+    reports.set(known.root, fresh);
+    flush();
+    return fresh;
+  }
+
   return {
     latest,
+    find,
+    rescanOne,
     rescan: () => scan(true),
     start() {
       if (running) return;
