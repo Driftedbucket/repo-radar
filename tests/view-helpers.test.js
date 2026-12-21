@@ -94,6 +94,12 @@ test('blips with room to spare do not move', () => {
   assert.deepEqual(view.spreadBlips(placed), placed);
 });
 
+test('no band reaches a ring line, so the ring names stay clear', () => {
+  for (const [state, [lo, hi]] of Object.entries(view.BANDS)) {
+    for (const { r } of view.RINGS) assert.ok(hi < r - 0.04 || lo > r + 0.04, `${state} touches the ring at ${r}`);
+  }
+});
+
 test('urgent states sit nearer the centre than calm ones', () => {
   const mid = (s) => (view.BANDS[s][0] + view.BANDS[s][1]) / 2;
   assert.ok(mid('conflicted') < mid('uncommitted'));

@@ -53,16 +53,25 @@
     return (h ^ (h >>> 15)) >>> 0;
   }
 
+  // The scope's rings, as a share of its radius, and what lives inside each. Their names are
+  // written on the ring lines, so the bands below leave a clear lane either side of every ring.
+  const RINGS = [
+    { r: 0.4, label: 'work in progress' },
+    { r: 0.66, label: 'to push or pull' },
+    { r: 0.85, label: 'stale branches' },
+    { r: 1, label: 'clean' },
+  ];
+
   // How far from the centre each state lives, as a share of the scope's radius. The nearer the
-  // middle, the sooner it needs you. The scope draws its rings on the same edges.
+  // middle, the sooner it needs you.
   const BANDS = {
-    error: [0.1, 0.24],
-    conflicted: [0.06, 0.2],
-    uncommitted: [0.18, 0.38],
-    unpushed: [0.44, 0.62],
-    behind: [0.46, 0.63],
-    stale: [0.69, 0.82],
-    clean: [0.88, 0.96],
+    error: [0.08, 0.2],
+    conflicted: [0.05, 0.17],
+    uncommitted: [0.13, 0.355],
+    unpushed: [0.45, 0.6],
+    behind: [0.46, 0.61],
+    stale: [0.71, 0.795],
+    clean: [0.9, 0.945],
   };
 
   // How much work is at risk, 0 to 1, used to pull a blip towards the inner edge of its band.
@@ -295,7 +304,7 @@
 
   const api = { DAY, STATES, NEEDS_YOU, summaryLine, nearest, newProblems, emptyState, fileStatus, staleText, trackText, canPush, cleanError,
 
- STATE_TITLES, BANDS, FILTERS, plural, age, wholeDays, summarise, hash, weight, placeBlip, spreadBlips, glow, reason,
+ STATE_TITLES, BANDS, RINGS, FILTERS, plural, age, wholeDays, summarise, hash, weight, placeBlip, spreadBlips, glow, reason,
     inFilter, filterCounts, matches };
 
 

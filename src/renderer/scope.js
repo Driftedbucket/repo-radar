@@ -1,14 +1,8 @@
 // The radar scope: every repo is a blip. Drawn on a canvas; everything it shows is also in the list.
 (function () {
   const TAU = Math.PI * 2;
-  const ZONES = [
-    { r: 0.4, label: 'work in progress' },
-    { r: 0.66, label: 'to push or pull' },
-    { r: 0.85, label: 'stale' },
-    { r: 1, label: 'clean' },
-  ];
 
-  const { placeBlip, spreadBlips, glow, nearest, reason } = window.view;
+  const { placeBlip, spreadBlips, glow, nearest, reason, RINGS } = window.view;
   const TURN_MS = 4800;
   const SCAN_TURN_MS = 2200; // the scope spins up while a scan is running
   const FRAME_MS = 1000 / 30; // a scope does not need more, and the fan stays quiet
@@ -46,6 +40,7 @@
   window.createScope = function createScope(canvas, { tip, onHover = () => {}, onPick = () => {} } = {}) {
     const ctx = canvas.getContext('2d');
     const backdrop = document.createElement('canvas');
+    const names = document.createElement('canvas');
     let size = 0;
     let ratio = 1;
     let colours = {};
@@ -84,7 +79,7 @@
 
       g.strokeStyle = 'rgb(143 240 180 / .16)';
       g.lineWidth = 1;
-      for (const { r } of ZONES) {
+      for (const { r } of RINGS) {
         g.beginPath();
         g.arc(c, c, R * r, 0, TAU);
         g.stroke();
@@ -112,24 +107,42 @@
         if (long) g.fillText(String(deg).padStart(3, '0'), c + Math.cos(a) * (R + 14), c + Math.sin(a) * (R + 14));
       }
 
-      // Each ring says what lives inside it, written along the empty bearing just right of north.
-      g.fillStyle = 'rgb(143 240 180 / .42)';
-      g.font = `400 ${Math.max(10, Math.round(size / 52))}px Barlow, sans-serif`;
-      g.textAlign = 'left';
-      g.textBaseline = 'bottom';
-      let inner = 0;
-      for (const { r, label } of ZONES) {
-        const y = c - R * (inner + (r - inner) / 2);
-        if (r - inner > 0.12 && size >= 300) g.fillText(label, c + 6, y + 6);
-
-        inner = r;
-      }
-
       g.beginPath();
       g.arc(c, c, R, 0, TAU);
       g.strokeStyle = 'rgb(143 240 180 / .5)';
       g.lineWidth = 1.5;
       g.stroke();
+    }
+
+    // Each ring's name sits on its line along the north bearing, on a dark tab of its own. It is
+    // drawn over the sweep and the blips, and the bands keep blips off the ring lines anyway.
+    function drawNames() {
+      names.width = canvas.width;
+      names.height = canvas.height;
+      if (size < 300) return; // a small scope keeps its rings and loses the words
+      const g = names.getContext('2d');
+      const c = size / 2;
+      const R = c - 26;
+      const font = Math.max(10, Math.round(size / 52));
+      g.setTransform(ratio, 0, 0, ratio, 0, 0);
+      g.font = `400 ${font}px Barlow, sans-serif`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      for (const { r, label } of RINGS) {
+        // The rim carries the bearing ticks, so the outermost name tucks just inside it.
+        const y = c - R * (r === 1 ? 1 - (font + 14) / R / 2 : r);
+        const w = g.measureText(label).width + 12;
+        const h = font + 6;
+        g.fillStyle = 'rgb(6 24 18 / .88)';
+        g.beginPath();
+        g.roundRect(c - w / 2, y - h / 2, w, h, h / 2);
+        g.fill();
+        g.strokeStyle = 'rgb(143 240 180 / .22)';
+        g.lineWidth = 1;
+        g.stroke();
+        g.fillStyle = 'rgb(143 240 180 / .78)';
+        g.fillText(label, c, y + 0.5);
+      }
     }
 
     function layout() {
@@ -140,6 +153,7 @@
       canvas.width = Math.round(size * ratio);
       canvas.height = Math.round(size * ratio);
       drawBackdrop();
+      drawNames();
       draw();
     }
 
@@ -168,6 +182,8 @@
         mark(ctx, blip.state, x, y, s);
         ctx.globalAlpha = 1;
       }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(names, 0, 0);
     }
 
     // Two rings spread out from a repo that just started needing you.
