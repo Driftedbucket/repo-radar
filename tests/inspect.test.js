@@ -106,3 +106,70 @@ test('a repo with commits and no remote is unpushed', async () => {
   const r = await inspectRepo(dir);
   assert.deepEqual([r.remote, r.upstream, r.unpushed, r.state], [null, null, 2, 'unpushed']);
 });
+
+const DAY = 24 * 60 * 60 * 1000;
+
+test('merged, gone and old branches are stale; current and default never', async () => {
+  const { dir } = withRemote(base, 'branches');
+  git(dir, ['checkout', '-q', '-b', 'merged']);
+  commit(dir, 'merged work');
+  git(dir, ['checkout', '-q', 'main']);
+  git(dir, ['merge', '-q', '--no-ff', '-m', 'merge', 'merged']);
+  git(dir, ['push', '-q']);
+
+  git(dir, ['checkout', '-q', '-b', 'gone']);
+  commit(dir, 'gone work');
+  git(dir, ['push', '-q', '-u', 'origin', 'gone']);
+  git(dir, ['push', '-q', 'origin', '--delete', 'gone']);
+
+  git(dir, ['checkout', '-q', '-b', 'old', 'main']);
+  commit(dir, 'old work', { date: Date.now() - 90 * DAY });
+  git(dir, ['push', '-q', '-u', 'origin', 'old']);
+
+  git(dir, ['checkout', '-q', '-b', 'fresh', 'main']);
+  commit(dir, 'fresh work');
+  git(dir, ['push', '-q', '-u', 'origin', 'fresh']);
+  git(dir, ['fetch', '-q', '--prune']);
+
+  const r = await inspectRepo(dir);
+  const reason = Object.fromEntries(r.branches.map((b) => [b.name, b.staleReason]));
+  assert.deepEqual(reason, { fresh: null, main: null, merged: 'merged', gone: 'gone', old: 'old' });
+  assert.equal(r.branches[0].name, 'fresh', 'current branch first');
+  assert.equal(r.branches.find((b) => b.name === 'gone').gone, true);
+  assert.equal(r.branches.find((b) => b.name === 'merged').merged, true);
+  // the gone branch's commit is not on any remote any more
+  assert.equal(r.unpushed, 1);
+  assert.equal(r.state, 'unpushed');
+
+  const later = await inspectRepo(dir, { now: Date.now() + 400 * DAY });
+  assert.equal(later.branches.find((b) => b.name === 'main').stale, false, 'default is never stale');
+  assert.equal(later.branches.find((b) => b.name === 'fresh').stale, false, 'current is never stale');
+});
+
+test('a repo whose only problem is a stale branch is stale', async () => {
+  const { dir } = withRemote(base, 'tidy');
+  git(dir, ['branch', 'done']);
+  const r = await inspectRepo(dir);
+  assert.equal(r.branches.find((b) => b.name === 'done').staleReason, 'merged');
+  assert.equal(r.state, 'stale');
+});
+
+test('origin/HEAD decides the default branch', async () => {
+  const { dir } = withRemote(base, 'develop-first');
+  git(dir, ['checkout', '-q', '-b', 'develop']);
+  commit(dir, 'dev');
+  git(dir, ['push', '-q', '-u', 'origin', 'develop']);
+  git(dir, ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/develop']);
+  git(dir, ['checkout', '-q', 'main']);
+  const r = await inspectRepo(dir, { now: Date.now() + 400 * DAY });
+  assert.equal(r.branches.find((b) => b.name === 'develop').stale, false);
+  assert.equal(r.branches.find((b) => b.name === 'main').stale, false, 'main is current');
+});
+
+test('a dangling origin/HEAD does not fail the repo', async () => {
+  const { dir } = withRemote(base, 'dangling');
+  git(dir, ['branch', 'other']);
+  git(dir, ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/nope']);
+  const r = await inspectRepo(dir);
+  assert.equal(r.error, null);
+});

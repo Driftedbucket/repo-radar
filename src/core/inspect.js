@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const path = require('path');
 const { createGit } = require('./git');
 const { parseStatus, parseRefs, parseConfig, cleanRemote, parseRevList, countUnpushed, REF_FORMAT } = require('./parse');
-const { stateOf } = require('./classify');
+const { stateOf, defaultBranch, staleReason } = require('./classify');
 
 const idOf = (root) => crypto.createHash('sha1').update(root).digest('hex').slice(0, 12);
 
@@ -46,6 +46,17 @@ async function unpushedCommits(git, root, { detached }) {
   return parseRevList(await git.run(root, [...args, '--not', '--remotes']));
 }
 
+// Local branches whose tip the default branch already holds. A dangling origin/HEAD is not worth
+// failing the whole repo over, so a failure here means none are merged.
+async function mergedInto(git, root, target) {
+  try {
+    const text = await git.run(root, ['for-each-ref', `--merged=${target}`, '--format=%(refname)', 'refs/heads']);
+    return new Set(text.split('\n').filter(Boolean).map((ref) => ref.replace(/^refs\/heads\//, '')));
+  } catch {
+    return new Set();
+  }
+}
+
 // Reads one repo's state. Never changes the repo, never touches the network, never throws.
 async function inspectRepo(root, { git = createGit(), now = Date.now(), staleDays = 30 } = {}) {
   const report = blankReport(root, now);
@@ -56,7 +67,8 @@ async function inspectRepo(root, { git = createGit(), now = Date.now(), staleDay
       git.run(root, ['config', '-z', '--get-regexp', '^remote\\..*\\.url$'], { ok: [1] }),
     ]);
     const status = parseStatus(statusText);
-    const { branches } = parseRefs(refsText);
+    const { branches, originHead } = parseRefs(refsText);
+    const main = defaultBranch({ originHead, branches });
 
     Object.assign(report, {
       remote: remoteOf(parseConfig(configText)),
@@ -69,16 +81,23 @@ async function inspectRepo(root, { git = createGit(), now = Date.now(), staleDay
       stashes: status.stashes,
     });
     const hasCommits = status.oid !== null || branches.length > 0;
-    const parents = hasCommits ? await unpushedCommits(git, root, status) : new Map();
+    // Only branches other than the current and default ones can be merged-and-stale.
+    const others = branches.some((b) => b.name !== status.branch && b.name !== main.name);
+    const [parents, merged] = await Promise.all([
+      hasCommits ? unpushedCommits(git, root, status) : new Map(),
+      main.target && others ? mergedInto(git, root, main.target) : new Set(),
+    ]);
     report.unpushed = parents.size;
     report.branches = branches.map(({ oid, ...b }) => ({
       ...b,
       current: b.name === status.branch,
       unpushed: countUnpushed(parents, oid),
-      merged: false,
-      stale: false,
-      staleReason: null,
+      merged: merged.has(b.name),
     }));
+    for (const b of report.branches) {
+      b.staleReason = staleReason(b, { isDefault: b.name === main.name, now, staleDays });
+      b.stale = b.staleReason !== null;
+    }
     report.branches.sort((a, b) => (b.current - a.current) || (b.lastCommit - a.lastCommit) || a.name.localeCompare(b.name));
     const dates = report.branches.map((b) => b.lastCommit).filter((d) => d != null);
     report.lastCommit = dates.length ? Math.max(...dates) : null;
