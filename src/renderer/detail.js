@@ -34,8 +34,8 @@
 
     // Open the repo elsewhere, or sync it. Labels say exactly what happens.
     const buttons = {};
-    const LABELS = { openFolder: 'Open folder', openEditor: 'Open in editor', openTerminal: 'Terminal', fetch: 'Fetch', push: 'Push' };
-    const BUSY = { fetch: 'Fetching', push: 'Pushing' };
+    const LABELS = { openFolder: 'Open folder', openEditor: 'Open in editor', openTerminal: 'Terminal', fetch: 'Fetch', push: 'Push', rescanOne: 'Rescan' };
+    const BUSY = { fetch: 'Fetching', push: 'Pushing', rescanOne: 'Rescanning' };
     for (const [kind, label] of Object.entries(LABELS)) {
       const b = el('button', kind === 'push' ? 'btn push' : 'btn', label);
       b.type = 'button';
@@ -59,6 +59,10 @@
       buttons.push.title = push.why;
       buttons.push.setAttribute('aria-label', push.ok ? push.why : `Push, not available: ${push.why}`);
       buttons.fetch.title = repo.remote ? `git fetch --prune from ${repo.remote}` : 'This repo has no remote';
+      buttons.rescanOne.title = 'Read this repo again now';
+      // A repo that could not be read has nothing to sync; reading it again is what helps.
+      buttons.fetch.hidden = buttons.push.hidden = Boolean(repo.error);
+      buttons.rescanOne.classList.toggle('primary', Boolean(repo.error));
       // Say why push is off only when there is something waiting to go.
       pushWhy.textContent = !push.ok && (repo.ahead || repo.unpushed) ? push.why : '';
     }

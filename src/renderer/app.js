@@ -32,7 +32,7 @@
   }
 
   const DONE = {
-    openFolder: null, openEditor: null, openTerminal: null,
+    openFolder: null, openEditor: null, openTerminal: null, rescanOne: null,
     fetch: (r) => `Fetched ${r.name}`,
     push: (r) => `Pushed ${r.name}`,
     deleteBranch: (r, branch) => `Deleted ${branch}`,
@@ -41,6 +41,7 @@
     openFolder: (r) => `Could not open ${r.name}'s folder`,
     openEditor: (r) => `Could not open ${r.name} in an editor`,
     openTerminal: (r) => `Could not open a terminal in ${r.name}`,
+    rescanOne: (r) => `Could not rescan ${r.name}`,
     fetch: (r) => `Could not fetch ${r.name}`,
     push: (r) => `Could not push ${r.name}`,
     deleteBranch: (r, branch) => `Could not delete ${branch}`,
