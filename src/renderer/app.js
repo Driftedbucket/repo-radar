@@ -11,6 +11,13 @@
     if (!state) return;
     const summary = state.summary || view.summarise(state.repos);
     $('summary').textContent = `${view.plural(summary.total, 'repo')} on the radar`;
+    for (const item of $('legend').children) {
+      const n = summary[item.dataset.state] || 0;
+      item.querySelector('b').textContent = String(n);
+      item.classList.toggle('none', !n);
+      item.hidden = !n && item.dataset.state === 'error';
+    }
+
   }
 
   function update(next) {

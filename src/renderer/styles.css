@@ -121,3 +121,37 @@ main { overflow-y: auto; padding: 14px 24px 40px; scrollbar-color: #2c5c4b trans
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { transition-duration: .01ms !important; animation: none !important; }
 }
+
+/* The legend under the scope, with the same marks the blips use. */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 13px;
+}
+.legend li { display: flex; align-items: center; gap: 6px; }
+.legend b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.legend li.none { opacity: .45; }
+
+.mark { position: relative; display: inline-block; flex: none; width: 10px; height: 10px; color: var(--clean); }
+.mark::before, .mark::after { content: ""; position: absolute; inset: 0; background: currentColor; }
+.mark.conflicted { color: var(--conflicted); }
+.mark.conflicted::before { inset: 1px; rotate: 45deg; }
+.mark.uncommitted { color: var(--uncommitted); }
+.mark.uncommitted::before { border-radius: 50%; }
+.mark.unpushed { color: var(--unpushed); }
+.mark.unpushed::before { clip-path: polygon(50% 0, 100% 90%, 0 90%); }
+.mark.behind { color: var(--behind); }
+.mark.behind::before { clip-path: polygon(0 10%, 100% 10%, 50% 100%); }
+.mark.stale { color: var(--stale); }
+.mark.stale::before { inset: 1px; border: 2px solid currentColor; background: none; }
+.mark.clean::before { inset: 2.5px; border-radius: 50%; }
+.mark.error { color: var(--error); }
+.mark.error::before, .mark.error::after { inset: 4px -1px; rotate: 45deg; }
+.mark.error::after { rotate: -45deg; }
+.mark:not(.error)::after { display: none; }
