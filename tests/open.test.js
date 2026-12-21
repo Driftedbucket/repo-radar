@@ -72,3 +72,8 @@ test('says why a folder did not open', async () => {
   const openers = createOpeners({ ...win([]), openPath: async () => 'Access denied' });
   assert.deepEqual(await openers.openFolder('C:\\a'), { ok: false, message: 'Could not open the folder: Access denied' });
 });
+
+test('a folder with a ; in its name never reaches wt, which would run what follows', () => {
+  const deps = win(['C:\\bin\\wt.exe'], { ComSpec: 'C:\\Windows\\system32\\cmd.exe' });
+  assert.deepEqual(terminalCommand('C:\\code\\x;calc', deps), { cmd: 'C:\\Windows\\system32\\cmd.exe', args: ['/K'], cwd: 'C:\\code\\x;calc' });
+});

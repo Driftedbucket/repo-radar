@@ -42,7 +42,9 @@ function editorCommand(folder, { env, platform, exists }) {
 function terminalCommand(folder, { env, platform, exists }) {
   const opts = { env, platform, exists };
   if (platform === 'win32') {
-    const wt = findOnPath(['wt.exe'], opts);
+    // wt reads a ; anywhere on its command line, quoted or not, as the start of another command,
+    // so a folder named `x;calc` would run calc. Such a folder gets cmd.exe, started in it.
+    const wt = !folder.includes(';') && findOnPath(['wt.exe'], opts);
     if (wt) return { cmd: wt, args: ['-d', folder] };
     return { cmd: env.ComSpec || 'cmd.exe', args: ['/K'], cwd: folder };
   }
