@@ -4,7 +4,7 @@ const { EventEmitter } = require('events');
 const { createOpeners, editorCommand, terminalCommand } = require('../src/main/open');
 
 const has = (...files) => (p) => files.includes(p);
-const win = (files, env = {}) => ({ platform: 'win32', env: { PATH: 'C:\\bin;C:\\VS Code\\bin', ...env }, exists: has(...files) });
+const win = (files, env = {}) => ({ platform: 'win32', env: { PATH: 'C:\\bin;C:\\VS Code\\bin', ...env }, exists: has(...files), folderExists: () => true });
 
 test('finds Code.exe next to code.cmd on Windows', () => {
   const deps = win(['C:\\VS Code\\bin\\code.cmd', 'C:\\VS Code\\Code.exe']);
@@ -76,4 +76,16 @@ test('says why a folder did not open', async () => {
 test('a folder with a ; in its name never reaches wt, which would run what follows', () => {
   const deps = win(['C:\\bin\\wt.exe'], { ComSpec: 'C:\\Windows\\system32\\cmd.exe' });
   assert.deepEqual(terminalCommand('C:\\code\\x;calc', deps), { cmd: 'C:\\Windows\\system32\\cmd.exe', args: ['/K'], cwd: 'C:\\code\\x;calc' });
+});
+
+test('never hands openPath something that is no longer a folder', async () => {
+  const opened = [];
+  const calls = [];
+  const openers = createOpeners({
+    ...win(['C:\\bin\\wt.exe']), folderExists: () => false, spawn: fakeSpawn(calls), openPath: async (p) => { opened.push(p); return ''; },
+  });
+  for (const open of ['openFolder', 'openEditor', 'openTerminal']) {
+    assert.equal((await openers[open]('C:\\code\\gone')).ok, false, open);
+  }
+  assert.deepEqual([opened, calls], [[], []]);
 });
