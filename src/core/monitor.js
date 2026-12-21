@@ -53,7 +53,12 @@ function createMonitor({
     clearTimeout(flushTimer);
     flushTimer = null;
     lastFlush = Date.now();
-    onUpdate(latest());
+    // The window or tray failing to take an update must not end the scan, or the timer with it.
+    try {
+      onUpdate(latest());
+    } catch (err) {
+      console.error('repo-radar: could not publish the scan:', err.message);
+    }
   }
 
   function publish() {
@@ -153,7 +158,11 @@ function createMonitor({
   }
 
   async function tick() {
-    if (!current) await scan(lastDiscover === null || now() - lastDiscover >= discoverMs);
+    try {
+      if (!current) await scan(lastDiscover === null || now() - lastDiscover >= discoverMs);
+    } catch (err) {
+      console.error('repo-radar: scan failed:', err.message);
+    }
     schedule();
   }
 

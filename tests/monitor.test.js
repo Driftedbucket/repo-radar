@@ -229,3 +229,16 @@ test('a rescan finishing after a full scan dropped its repo does not bring it ba
   assert.equal(await one, null);
   assert.deepEqual(monitor.latest().repos.map((r) => r.root), ['/a']);
 });
+
+test('an update that fails to publish does not stop the timer', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  let failures = 0;
+  const { monitor, world } = setup({
+    roots: ['/a'], intervalMs: 5,
+    onUpdate: () => { failures++; throw new Error('tray is gone'); },
+  });
+  monitor.start();
+  await until(() => world.inspected.length >= 3);
+  monitor.stop();
+  assert.ok(failures > 0);
+});
