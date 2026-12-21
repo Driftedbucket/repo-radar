@@ -3,7 +3,11 @@ const childProcess = require('child_process');
 
 // Read-only by construction: a scan must never take a lock, prompt for a password, or run code a
 // repo's own config names. core.fsmonitor in particular is a command that `git status` would run.
-const SAFE_CONFIG = ['-c', 'core.quotepath=off', '-c', 'core.fsmonitor=false', '-c', 'color.ui=false'];
+// protocol.ext.allow: a repo's config can allow the ext:: transport, whose URL is a command for Fetch
+// to run; nobody needs it here.
+const SAFE_CONFIG = [
+  '-c', 'core.quotepath=off', '-c', 'core.fsmonitor=false', '-c', 'color.ui=false', '-c', 'protocol.ext.allow=never',
+];
 
 // Variables that would point git at some other repo than the folder it is run in.
 const INHERITED = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_COMMON_DIR', 'GIT_NAMESPACE'];
