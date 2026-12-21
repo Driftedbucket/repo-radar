@@ -59,3 +59,25 @@ test('runs the real git', async () => {
   const out = await createGit().run(os.tmpdir(), ['--version']);
   assert.match(out, /^git version/);
 });
+
+test('explanations leave out credentials in URLs', () => {
+  const { explain, redact } = require('../src/core/git');
+  assert.equal(explain(new Error('x'), "fatal: repository 'https://u:tok@host/x' not found"), "repository 'https://host/x' not found");
+  assert.equal(redact('ssh://git@host/x and http://a:b@c/d and git@host:me/x'), 'ssh://host/x and http://c/d and git@host:me/x');
+});
+
+test('a repo config cannot turn on the ext:: transport, whose URL is a command', async () => {
+  const { git: helperGit, tempDir } = require('./helpers/repos');
+  const fs = require('fs');
+  const dir = tempDir();
+  try {
+    helperGit(dir, ['init', '-q']);
+    const marker = path.join(dir, 'ext-ran').replace(/\\/g, '/');
+    helperGit(dir, ['config', 'protocol.ext.allow', 'always']);
+    helperGit(dir, ['remote', 'add', 'origin', `ext::sh -c "echo ran > '${marker}'"`]);
+    await assert.rejects(createGit().run(dir, ['fetch', '--prune']), /not allowed/);
+    assert.equal(fs.existsSync(marker), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

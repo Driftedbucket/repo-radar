@@ -143,23 +143,38 @@ function changeSettings(change) {
   return settings.get();
 }
 
+// Only our own window's page may ask for anything. It can navigate nowhere else, so this is a
+// second lock: should some other page or frame ever load, it gets no answers.
+function fromOurWindow(event) {
+  return Boolean(win && !win.isDestroyed() && event.sender === win.webContents
+    && event.senderFrame && event.senderFrame === win.webContents.mainFrame
+    && event.senderFrame.url.startsWith('file:'));
+}
+
+function handle(channel, listener) {
+  ipcMain.handle(channel, (event, ...args) => {
+    if (!fromOurWindow(event)) throw new Error('repo-radar answers only its own window.');
+    return listener(event, ...args);
+  });
+}
+
 function registerIpc() {
-  ipcMain.handle('state:get', state);
-  ipcMain.handle('scan:all', async () => { await monitor.rescan(); });
-  ipcMain.handle('scan:one', async (_e, id) => { await monitor.rescanOne(String(id)); });
-  ipcMain.handle('repo:folder', (_e, id) => (DEMO ? openers.openFolder(id) : withRepo(id, openers.openFolder)));
-  ipcMain.handle('repo:editor', (_e, id) => (DEMO ? openers.openEditor(id) : withRepo(id, openers.openEditor)));
-  ipcMain.handle('repo:terminal', (_e, id) => (DEMO ? openers.openTerminal(id) : withRepo(id, openers.openTerminal)));
-  ipcMain.handle('repo:fetch', (_e, id) => actions.fetch(String(id)));
-  ipcMain.handle('repo:push', (_e, id) => actions.push(String(id)));
-  ipcMain.handle('repo:deleteBranch', (_e, id, branch) => actions.deleteBranch(String(id), String(branch)));
-  ipcMain.handle('settings:addRoot', async () => {
+  handle('state:get', state);
+  handle('scan:all', async () => { await monitor.rescan(); });
+  handle('scan:one', async (_e, id) => { await monitor.rescanOne(String(id)); });
+  handle('repo:folder', (_e, id) => (DEMO ? openers.openFolder(id) : withRepo(id, openers.openFolder)));
+  handle('repo:editor', (_e, id) => (DEMO ? openers.openEditor(id) : withRepo(id, openers.openEditor)));
+  handle('repo:terminal', (_e, id) => (DEMO ? openers.openTerminal(id) : withRepo(id, openers.openTerminal)));
+  handle('repo:fetch', (_e, id) => actions.fetch(String(id)));
+  handle('repo:push', (_e, id) => actions.push(String(id)));
+  handle('repo:deleteBranch', (_e, id, branch) => actions.deleteBranch(String(id), String(branch)));
+  handle('settings:addRoot', async () => {
     const picked = await dialog.showOpenDialog(win, { title: 'Add a folder to scan', properties: ['openDirectory'] });
     if (picked.canceled || !picked.filePaths.length) return settings.get();
     return changeSettings(() => settings.addRoot(picked.filePaths[0]));
   });
-  ipcMain.handle('settings:removeRoot', (_e, folder) => changeSettings(() => settings.removeRoot(String(folder))));
-  ipcMain.handle('settings:staleDays', (_e, days) => changeSettings(() => settings.setStaleDays(days)));
+  handle('settings:removeRoot', (_e, folder) => changeSettings(() => settings.removeRoot(String(folder))));
+  handle('settings:staleDays', (_e, days) => changeSettings(() => settings.setStaleDays(days)));
 }
 
 function updateTray() {

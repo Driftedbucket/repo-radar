@@ -42,7 +42,9 @@ function editorCommand(folder, { env, platform, exists }) {
 function terminalCommand(folder, { env, platform, exists }) {
   const opts = { env, platform, exists };
   if (platform === 'win32') {
-    const wt = findOnPath(['wt.exe'], opts);
+    // wt reads a ; anywhere on its command line, quoted or not, as the start of another command,
+    // so a folder named `x;calc` would run calc. Such a folder gets cmd.exe, started in it.
+    const wt = !folder.includes(';') && findOnPath(['wt.exe'], opts);
     if (wt) return { cmd: wt, args: ['-d', folder] };
     return { cmd: env.ComSpec || 'cmd.exe', args: ['/K'], cwd: folder };
   }
@@ -75,10 +77,25 @@ function launch({ cmd, args, cwd }, { spawn, env }) {
 }
 
 // openPath(folder) -> Promise<string>, '' on success (Electron's shell.openPath).
-function createOpeners({ openPath, platform = process.platform, env = process.env, exists = fs.existsSync, spawn = childProcess.spawn }) {
+function isFolder(p) {
+  try {
+    return fs.statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+const GONE = { ok: false, message: 'That folder is not there any more. Rescan to update the list.' };
+
+function createOpeners({
+  openPath, platform = process.platform, env = process.env, exists = fs.existsSync, spawn = childProcess.spawn, folderExists = isFolder,
+}) {
   const deps = { env, platform, exists };
 
+  // openPath runs a file it is given. The scan found a folder, but by the time of the click it may
+  // be gone, or something else, so it is checked again.
   async function openFolder(folder) {
+    if (!folderExists(folder)) return GONE;
     const problem = await openPath(folder);
     return problem ? { ok: false, message: `Could not open the folder: ${problem}` } : { ok: true, message: 'Opened the folder.' };
   }
@@ -86,11 +103,13 @@ function createOpeners({ openPath, platform = process.platform, env = process.en
   return {
     openFolder,
     async openEditor(folder) {
+      if (!folderExists(folder)) return GONE;
       const command = editorCommand(folder, deps);
       if (command && !(await launch(command, { spawn, env }))) return { ok: true, message: 'Opened in VS Code.' };
       return openFolder(folder);
     },
     async openTerminal(folder) {
+      if (!folderExists(folder)) return GONE;
       const command = terminalCommand(folder, deps);
       if (!command) return { ok: false, message: 'No terminal found.' };
       const err = await launch(command, { spawn, env });

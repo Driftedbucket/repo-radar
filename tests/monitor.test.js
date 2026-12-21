@@ -179,3 +179,72 @@ test('an unknown id is not rescanned', async () => {
   assert.equal(await monitor.rescanOne('nope'), null);
   assert.equal(world.inspected.length, 2);
 });
+
+// A push rescans its repo while a full scan may be inspecting the same repo from before the push.
+test('a slow scan result never overwrites a newer rescan of the same repo', async () => {
+  let release;
+  const world = { version: 'before', calls: 0 };
+  const monitor = createMonitor({
+    discover: async () => ['/a'],
+    inspect: async (root) => {
+      const seen = world.version;
+      world.calls++;
+      // The first inspection (the full scan's) is held until the rescan has finished.
+      if (world.calls === 2) await new Promise((r) => { release = r; });
+      return report(root, { state: seen === 'before' ? 'unpushed' : 'clean' });
+    },
+    summarise,
+    getSettings: () => ({ roots: ['/'], staleDays: 30, ignore: [] }),
+    throttleMs: 0,
+  });
+  await monitor.rescan();
+  const slow = monitor.rescan(); // inspects /a with the 'before' state, and waits
+  await new Promise((r) => setImmediate(r));
+  world.version = 'after';
+  assert.equal((await monitor.rescanOne('id-/a')).state, 'clean');
+  release();
+  await slow;
+  assert.equal(monitor.latest().repos[0].state, 'clean');
+});
+
+test('a rescan finishing after a full scan dropped its repo does not bring it back', async () => {
+  let release;
+  const world = { roots: ['/a', '/b'], hold: false };
+  const monitor = createMonitor({
+    discover: async () => [...world.roots],
+    inspect: async (root) => {
+      if (world.hold && root === '/b') await new Promise((r) => { release = r; });
+      return report(root);
+    },
+    summarise,
+    getSettings: () => ({ roots: ['/'], staleDays: 30, ignore: [] }),
+    throttleMs: 0,
+  });
+  await monitor.rescan();
+  world.hold = true;
+  const one = monitor.rescanOne('id-/b');
+  world.roots = ['/a'];
+  await monitor.rescan();
+  release();
+  assert.equal(await one, null);
+  assert.deepEqual(monitor.latest().repos.map((r) => r.root), ['/a']);
+});
+
+test('an update that fails to publish does not stop the timer', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  let failures = 0;
+  const { monitor, world } = setup({
+    roots: ['/a'], intervalMs: 5,
+    onUpdate: () => { failures++; throw new Error('tray is gone'); },
+  });
+  monitor.start();
+  await until(() => world.inspected.length >= 3);
+  monitor.stop();
+  assert.ok(failures > 0);
+});
+
+test('a started monitor alone does not keep the process alive', () => {
+  const { monitor } = setup({ roots: ['/a'], intervalMs: 60_000 });
+  monitor.start();
+  // node --test would wait for this file forever if the timer held the event loop.
+});

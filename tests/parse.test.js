@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { parseStatus, parseRefs, parseConfig, cleanRemote, parseRevList, countUnpushed } = require('../src/core/parse');
+const { parseStatus, parseRefs, parseConfig, parseScopedConfig, cleanRemote, parseRevList, countUnpushed } = require('../src/core/parse');
 
 const H = '78981922613b2afb6025042ff6bd878ac1994e85';
 const z = (...records) => `${records.join('\0')}\0`;
@@ -142,4 +142,13 @@ test('a long history is walked without recursion', () => {
   const lines = [];
   for (let i = 1; i <= 50_000; i++) lines.push(`c${i} c${i - 1}`);
   assert.equal(countUnpushed(parseRevList(lines.join('\n')), 'c50000'), 50_000);
+});
+
+test('reads config entries printed with -z and --show-scope', () => {
+  const entries = parseScopedConfig('global\0filter.lfs.clean\ngit-lfs clean -- %f\0local\0remote.origin.url\nhttps://x/y\0');
+  assert.deepEqual(entries, [
+    { scope: 'global', key: 'filter.lfs.clean', value: 'git-lfs clean -- %f' },
+    { scope: 'local', key: 'remote.origin.url', value: 'https://x/y' },
+  ]);
+  assert.deepEqual(parseScopedConfig(''), []);
 });

@@ -97,6 +97,18 @@ function parseConfig(text) {
   return values;
 }
 
+// `git config -z --show-scope --get-regexp`: scope, NUL, then an entry as above. In file order,
+// so a later entry for the same key wins, as in git.
+function parseScopedConfig(text) {
+  const entries = [];
+  const parts = text.split('\0');
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    const at = parts[i + 1].indexOf('\n');
+    if (at > 0) entries.push({ scope: parts[i], key: parts[i + 1].slice(0, at), value: parts[i + 1].slice(at + 1) });
+  }
+  return entries;
+}
+
 // A remote URL fit to show on screen: no scheme, user, password, token, query or `.git`.
 // `https://me:ghp_x@github.com/me/shop.git` and `git@github.com:me/shop.git` both become
 // `github.com/me/shop`. Local paths stay as they are.
@@ -149,5 +161,5 @@ function countUnpushed(parents, tip) {
 }
 
 module.exports = {
-  parseStatus, parseRefs, parseConfig, cleanRemote, parseRevList, countUnpushed, REF_FORMAT, MAX_FILES,
+  parseStatus, parseRefs, parseConfig, parseScopedConfig, cleanRemote, parseRevList, countUnpushed, REF_FORMAT, MAX_FILES,
 };
