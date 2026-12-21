@@ -117,3 +117,15 @@ test('search matches name, folder, remote and branch, with either slash', () => 
   assert.ok(!view.matches(r, 'ledger'));
   assert.ok(!view.matches(repo({ remote: null, branch: null, name: 'x', root: '/x' }), 'github'));
 });
+
+test('the summary line says what needs you and how fresh it is', () => {
+  const now = 50 * DAY;
+  const s = (over) => ({ ...view.summarise([]), ...over });
+  assert.equal(view.summaryLine(s({ total: 36, uncommitted: 2, unpushed: 1, conflicted: 1, clean: 31, stale: 1 }), { lastScan: now - 2 * MIN, now }),
+    '4 repos need you · 1 with stale branches · 31 clean · scanned 2 min ago');
+  assert.equal(view.summaryLine(s({ total: 3, behind: 1, clean: 2 }), { now }), '1 repo needs you · 2 clean');
+  assert.equal(view.summaryLine(s({ total: 5, clean: 5 }), { scanning: true, progress: { done: 38, total: 120 }, now }),
+    'Nothing needs you · 5 clean · scanning 38 of 120');
+  assert.equal(view.summaryLine(s({}), { scanning: true, now }), 'Sweeping for repos');
+  assert.equal(view.summaryLine(s({}), { lastScan: now, now }), 'No repos found yet · scanned just now');
+});

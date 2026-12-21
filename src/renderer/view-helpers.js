@@ -152,7 +152,24 @@
       .some((t) => t && t.toLowerCase().replace(/\\/g, '/').includes(q));
   }
 
-  const api = { DAY, STATES, STATE_TITLES, BANDS, FILTERS, plural, age, wholeDays, summarise, hash, weight, placeBlip, glow, reason,
+  const NEEDS_YOU = ['error', 'conflicted', 'uncommitted', 'unpushed', 'behind'];
+
+  // The masthead line: what needs you, what is fine, and how fresh the picture is.
+  function summaryLine(summary, { lastScan = null, scanning = false, progress = null, now = Date.now() } = {}) {
+    const sweep = scanning
+      ? (progress && progress.total ? `scanning ${progress.done} of ${progress.total}` : 'scanning')
+      : lastScan ? `scanned ${age(lastScan, now)}` : '';
+    if (!summary.total) return scanning ? 'Sweeping for repos' : ['No repos found yet', sweep].filter(Boolean).join(' · ');
+    const need = NEEDS_YOU.reduce((n, s) => n + (summary[s] || 0), 0);
+    const parts = [need ? `${plural(need, 'repo')} ${need === 1 ? 'needs' : 'need'} you` : 'Nothing needs you'];
+    if (summary.stale) parts.push(`${summary.stale} with stale branches`);
+    parts.push(`${summary.clean || 0} clean`);
+    if (sweep) parts.push(sweep);
+    return parts.join(' · ');
+  }
+
+  const api = { DAY, STATES, NEEDS_YOU, summaryLine,
+ STATE_TITLES, BANDS, FILTERS, plural, age, wholeDays, summarise, hash, weight, placeBlip, glow, reason,
     inFilter, filterCounts, matches };
 
 

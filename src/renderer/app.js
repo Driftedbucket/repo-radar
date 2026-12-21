@@ -13,7 +13,10 @@
   function render() {
     if (!state) return;
     const summary = state.summary || view.summarise(state.repos);
-    $('summary').textContent = `${view.plural(summary.total, 'repo')} on the radar`;
+    const line = view.summaryLine(summary, { lastScan: state.lastScan, scanning: state.scanning, progress: state.progress });
+    $('summary').textContent = state.demo ? `Demo: ${line}` : line;
+    $('summary').title = $('summary').textContent; // the whole line, when a narrow window cuts it
+
     const query = search.value;
     const narrowed = filter !== 'all' || query.trim() !== '';
     const visible = new Set(state.repos.filter((r) => view.inFilter(r, filter) && view.matches(r, query)).map((r) => r.id));
@@ -76,6 +79,10 @@
     state = next;
     render();
   }
+
+  // "scanned 2 min ago" has to keep counting while nothing else changes.
+  setInterval(() => { if (!document.hidden) render(); }, 30_000);
+
 
 
   if (api.onState) api.onState(update);

@@ -111,7 +111,8 @@
       let inner = 0;
       for (const { r, label } of ZONES) {
         const y = c - R * (inner + (r - inner) / 2);
-        if (r - inner > 0.12) g.fillText(label, c + 6, y + 6);
+        if (r - inner > 0.12 && size >= 300) g.fillText(label, c + 6, y + 6);
+
         inner = r;
       }
 
