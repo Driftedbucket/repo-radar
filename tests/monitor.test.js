@@ -61,3 +61,23 @@ test('forgets repos that are no longer found', async () => {
   await monitor.rescan();
   assert.deepEqual(monitor.latest().repos.map((r) => r.root), ['/b']);
 });
+
+test('streams results while scanning, then reports the finished state', async () => {
+  const roots = Array.from({ length: 6 }, (_, i) => `/r${i}`);
+  const { monitor, world } = setup({ roots, concurrency: 1, throttleMs: 0 });
+  await monitor.rescan();
+  const during = world.updates.filter((u) => u.scanning);
+  assert.ok(during.length >= 2, 'sent updates during the scan');
+  assert.ok(during.some((u) => u.progress && u.progress.done > 0 && u.progress.done < 6));
+  const last = world.updates.at(-1);
+  assert.equal(last.scanning, false);
+  assert.equal(last.repos.length, 6);
+});
+
+test('throttles updates during a scan', async () => {
+  const roots = Array.from({ length: 20 }, (_, i) => `/r${i}`);
+  const { monitor, world } = setup({ roots, concurrency: 1, throttleMs: 10_000 });
+  await monitor.rescan();
+  monitor.stop();
+  assert.deepEqual(world.updates.map((u) => u.scanning), [true, false], 'the start at once, then only the end');
+});

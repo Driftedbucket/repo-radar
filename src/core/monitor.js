@@ -24,13 +24,28 @@ function failedReport(root, previous, err, now) {
   return { ...base, state: 'error', error: (err && err.message) || String(err), scannedAt: now };
 }
 
-// Finds the repos under the roots in settings and inspects them, a few at a time.
-function createMonitor({ discover, inspect, summarise, getSettings, onUpdate = () => {}, concurrency = 4, now = Date.now }) {
+// Finds the repos under the roots in settings and inspects them, a few at a time. Results reach
+// onUpdate as they arrive, at most once per throttleMs, so a big first scan fills in steadily.
+function createMonitor({ discover, inspect, summarise, getSettings, onUpdate = () => {}, concurrency = 4, throttleMs = 150, now = Date.now }) {
   const reports = new Map(); // root -> RepoReport
   let roots = [];
   let scanning = false;
   let progress = null;
   let lastScan = null;
+  let flushTimer = null;
+  let lastFlush = 0;
+
+  function flush() {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+    lastFlush = Date.now();
+    onUpdate(latest());
+  }
+
+  function publish() {
+    if (flushTimer) return;
+    flushTimer = setTimeout(flush, Math.max(0, lastFlush + throttleMs - Date.now()));
+  }
 
   function latest() {
     const repos = [...reports.values()].sort(byStateThenName);
@@ -48,6 +63,7 @@ function createMonitor({ discover, inspect, summarise, getSettings, onUpdate = (
   async function scan() {
     const settings = getSettings();
     scanning = true;
+    publish();
     try {
       try {
         roots = await discover(settings.roots, { ignore: settings.ignore });
@@ -58,19 +74,28 @@ function createMonitor({ discover, inspect, summarise, getSettings, onUpdate = (
       }
       let done = 0;
       progress = { done, total: roots.length };
+      publish();
       await pool(roots, concurrency, async (root) => {
         reports.set(root, await inspectOne(root, settings));
         progress = { done: ++done, total: roots.length };
+        publish();
       });
     } finally {
       scanning = false;
       progress = null;
       lastScan = now();
-      onUpdate(latest());
+      flush();
     }
   }
 
-  return { latest, rescan: scan };
+  return {
+    latest,
+    rescan: scan,
+    stop() {
+      clearTimeout(flushTimer);
+      flushTimer = null;
+    },
+  };
 }
 
 module.exports = { createMonitor, ORDER };
