@@ -80,11 +80,14 @@ async function inspectRepo(root, { git = createGit(), now = Date.now(), staleDay
       changes: status.changes,
       stashes: status.stashes,
     });
-    const hasCommits = status.oid !== null || branches.length > 0;
+    // When every branch tracks a live upstream and is not ahead of it, each tip is on a remote and
+    // so is everything under it: the rev-list can only say 0. Most repos are like this.
+    const allPushed = !status.detached && branches.every((b) => b.upstream && !b.gone && b.ahead === 0);
+    const needList = (status.oid !== null || branches.length > 0) && !allPushed;
     // Only branches other than the current and default ones can be merged-and-stale.
     const others = branches.some((b) => b.name !== status.branch && b.name !== main.name);
     const [parents, merged] = await Promise.all([
-      hasCommits ? unpushedCommits(git, root, status) : new Map(),
+      needList ? unpushedCommits(git, root, status) : new Map(),
       main.target && others ? mergedInto(git, root, main.target) : new Set(),
     ]);
     report.unpushed = parents.size;

@@ -279,3 +279,14 @@ test('inspecting leaves the repo exactly as it was', async () => {
   await inspectRepo(dir);
   assert.deepEqual(snapshot(), before);
 });
+
+test('a fully pushed repo is read with three git calls', async () => {
+  const { createGit } = require('../src/core/git');
+  const { dir } = withRemote(base, 'cheap');
+  const real = createGit();
+  const calls = [];
+  const counting = { run: (cwd, args, opts) => { calls.push(args[0]); return real.run(cwd, args, opts); } };
+  const r = await inspectRepo(dir, { git: counting });
+  assert.equal(r.state, 'clean');
+  assert.deepEqual(calls.sort(), ['config', 'for-each-ref', 'status']);
+});
