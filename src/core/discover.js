@@ -13,6 +13,8 @@ async function findRepos(roots, { maxDepth = 4, ignore = [], home = os.homedir()
   const names = new Set([...IGNORED, ...ignore.filter((i) => !/[\\/]/.test(i))].map(key));
   const paths = new Set(ignore.filter((i) => /[\\/]/.test(i)).map((i) => key(path.resolve(i))));
   const homeKey = home ? key(path.resolve(home)) : null;
+  // Tools keep caches and synced settings as repos in here; none of them is the user's work.
+  if (home) for (const name of ['AppData', 'Library']) paths.add(key(path.join(path.resolve(home), name)));
   const skip = (name, full) => name.startsWith('.') || names.has(key(name)) || paths.has(key(full));
   const found = new Set();
   // Folders already walked, by real path, with the depth they were reached at. Links and

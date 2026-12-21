@@ -80,3 +80,10 @@ test('a folder that cannot be read is skipped quietly', async (t) => {
   };
   assert.deepEqual(await findRepos([base], { fs: fake }), [path.join(base, 'ok')]);
 });
+
+test("home's AppData and Library are not walked, but folders of that name elsewhere are", async (t) => {
+  const base = makeTree(['AppData/Local/uv/cache/.git', 'Library/Caches/x/.git', 'code/AppData/.git', 'code/shop/.git']);
+  t.after(() => removeTree(base));
+  const repos = await findRepos([base], { home: base });
+  assert.deepEqual(repos, [path.join(base, 'code', 'AppData'), path.join(base, 'code', 'shop')]);
+});
