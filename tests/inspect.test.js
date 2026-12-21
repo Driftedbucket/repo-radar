@@ -227,3 +227,55 @@ test('paths with spaces and accents', async () => {
   assert.equal(r.name, 'café shop');
   assert.deepEqual(r.changes.files, [{ path: 'menú del día.txt', status: '?' }]);
 });
+
+test('a folder inside a repo, but not one itself, is an error and not the outer repo', async () => {
+  const { dir } = withRemote(base, 'outer');
+  const inner = path.join(dir, 'not-a-repo');
+  fs.mkdirSync(inner);
+  fs.writeFileSync(path.join(inner, '.git'), 'gitdir: ./missing\n');
+  const r = await inspectRepo(inner);
+  assert.equal(r.state, 'error');
+  assert.match(r.error, /not a git repository/);
+});
+
+test('git failures become an error state, never a throw', async () => {
+  const failing = (message) => ({ run: () => Promise.reject(new Error(message)) });
+  for (const message of ['git refuses this folder: it belongs to another user (safe.directory)', 'git took too long']) {
+    const r = await inspectRepo(path.join(base, 'whatever'), { git: failing(message) });
+    assert.deepEqual([r.state, r.error, r.name, r.branches], ['error', message, 'whatever', []]);
+  }
+  const throwing = { run: () => { throw new TypeError('boom'); } };
+  assert.equal((await inspectRepo(base, { git: throwing })).state, 'error');
+});
+
+test('a timeout from the real git is reported as such', async () => {
+  const { createGit } = require('../src/core/git');
+  const { dir } = withRemote(base, 'slow');
+  const r = await inspectRepo(dir, { git: createGit({ timeoutMs: 1 }) });
+  assert.equal(r.state, 'error');
+  assert.equal(r.error, 'git took too long');
+});
+
+test('inspecting leaves the repo exactly as it was', async () => {
+  const { dir } = withRemote(base, 'untouched');
+  git(dir, ['branch', 'side']);
+  fs.appendFileSync(path.join(dir, fs.readdirSync(dir).find((f) => f.startsWith('first'))), 'edit\n');
+  // An old index stamp makes git want to refresh and rewrite the index on status.
+  const index = path.join(dir, '.git', 'index');
+  fs.utimesSync(index, new Date(2000, 0, 1), new Date(2000, 0, 1));
+  const snapshot = () => {
+    const out = {};
+    const walk = (d) => {
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        const full = path.join(d, e.name);
+        if (e.isDirectory()) walk(full);
+        else out[path.relative(dir, full)] = fs.statSync(full).mtimeMs;
+      }
+    };
+    walk(path.join(dir, '.git'));
+    return out;
+  };
+  const before = snapshot();
+  await inspectRepo(dir);
+  assert.deepEqual(snapshot(), before);
+});
