@@ -67,11 +67,11 @@
   const BANDS = {
     error: [0.08, 0.2],
     conflicted: [0.05, 0.17],
-    uncommitted: [0.13, 0.355],
-    unpushed: [0.45, 0.6],
-    behind: [0.46, 0.61],
-    stale: [0.71, 0.795],
-    clean: [0.9, 0.945],
+    uncommitted: [0.13, 0.345],
+    unpushed: [0.465, 0.6],
+    behind: [0.47, 0.605],
+    stale: [0.725, 0.79],
+    clean: [0.91, 0.945],
   };
 
   // How much work is at risk, 0 to 1, used to pull a blip towards the inner edge of its band.

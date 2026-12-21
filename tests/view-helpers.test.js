@@ -96,7 +96,7 @@ test('blips with room to spare do not move', () => {
 
 test('no band reaches a ring line, so the ring names stay clear', () => {
   for (const [state, [lo, hi]] of Object.entries(view.BANDS)) {
-    for (const { r } of view.RINGS) assert.ok(hi < r - 0.04 || lo > r + 0.04, `${state} touches the ring at ${r}`);
+    for (const { r } of view.RINGS) assert.ok(hi < r - 0.05 || lo > r + 0.05, `${state} touches the ring at ${r}`);
   }
 });
 
