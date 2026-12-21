@@ -100,7 +100,7 @@ each the number of repos in that state.
 `setInterval(ms)`, `start()`, `stop()`.
 
 Settings live in `userData/settings.json`:
-`{ roots: string[], staleDays: 30, ignore: string[] }`. Default roots are the usual code folders
+`{ roots: string[], staleDays: 30, ignore: string[], remind: true }` (`remind`: the daily notification about work unpushed for over a day, switched from the tray). Default roots are the usual code folders
 that exist: `~/source/repos`, `~/code`, `~/projects`, `~/dev`, `~/Documents`, `~/OneDrive/Documents`.
 
 ### State (what the window gets)
@@ -112,7 +112,7 @@ that exist: `~/source/repos`, `~/code`, `~/projects`, `~/dev`, `~/Documents`, `~
   scanning: true,              // a scan is under way
   progress: { done: 3, total: 40 } | null,
   lastScan: 1734567890000 | null,
-  settings: { roots, staleDays, ignore },
+  settings: { roots, staleDays, ignore, remind },
   demo: false,
   platform: 'win32',
 }
