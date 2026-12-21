@@ -33,6 +33,11 @@ test('fetches with prune and rescans after', async () => {
   assert.equal(world.refreshes, 1);
 });
 
+test('says how far behind a fetch left the branch', async () => {
+  const { actions } = setup({ fresh: repo({ behind: 3 }) });
+  assert.equal((await actions.fetch('r1')).message, 'Fetched shop. main is 3 behind origin/main.');
+});
+
 test('an unknown id runs nothing', async () => {
   const { actions, world } = setup();
   const result = await actions.fetch('../../etc');

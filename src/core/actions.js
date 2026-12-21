@@ -41,21 +41,26 @@ function createActions({ find, refresh, git }) {
     if (!repo) return fail('That repo is no longer in the list.');
     if (busy.has(id)) return fail(`Still busy with ${repo.name}.`);
     busy.add(id);
+    let result;
     try {
-      return await work(repo);
+      result = await work(repo);
     } catch (err) {
-      return fail(gitError(err));
-    } finally {
-      busy.delete(id);
-      await Promise.resolve(refresh(id)).catch(() => {});
+      result = fail(gitError(err));
     }
+    const fresh = await Promise.resolve(refresh(id)).catch(() => null);
+    busy.delete(id);
+    // A message can depend on the repo after the action, like how far behind a fetch left it.
+    if (typeof result.message === 'function') result = { ...result, message: result.message(fresh) };
+    return result;
   }
 
   return {
     fetch: (id) => guarded(id, async (repo) => {
       if (!repo.remote) return fail(`${repo.name} has no remote to fetch from.`);
       await git.run(repo.root, ['fetch', '--prune']);
-      return ok(`Fetched ${repo.name}.`);
+      return ok((fresh) => (fresh && fresh.behind > 0
+        ? `Fetched ${repo.name}. ${fresh.branch} is ${fresh.behind} behind ${fresh.upstream}.`
+        : `Fetched ${repo.name}.`));
     }),
 
     // Only the current branch, only to its own upstream, and never a branch that is behind: a push
