@@ -26,7 +26,12 @@ function failedReport(root, previous, err, now) {
 
 // Finds the repos under the roots in settings and inspects them, a few at a time. Results reach
 // onUpdate as they arrive, at most once per throttleMs, so a big first scan fills in steadily.
-function createMonitor({ discover, inspect, summarise, getSettings, onUpdate = () => {}, concurrency = 4, throttleMs = 150, now = Date.now }) {
+// Every intervalMs the known repos are inspected again; walking the folders for new repos is the
+// slow part, so that only happens every discoverMs.
+function createMonitor({
+  discover, inspect, summarise, getSettings, onUpdate = () => {},
+  intervalMs = 60_000, discoverMs = 600_000, concurrency = 4, throttleMs = 150, now = Date.now,
+}) {
   const reports = new Map(); // root -> RepoReport
   let roots = [];
   let scanning = false;
@@ -37,6 +42,8 @@ function createMonitor({ discover, inspect, summarise, getSettings, onUpdate = (
   let current = null; // the scan under way
   let queued = null; // one more scan asked for while one ran: { full, promise }
   let lastDiscover = null;
+  let timer = null;
+  let running = false;
 
   function flush() {
     clearTimeout(flushTimer);
@@ -116,12 +123,41 @@ function createMonitor({ discover, inspect, summarise, getSettings, onUpdate = (
     return queued.promise;
   }
 
+  function schedule() {
+    clearTimeout(timer);
+    if (!running) return;
+    const since = lastScan === null ? 0 : now() - lastScan;
+    timer = setTimeout(tick, current ? intervalMs : Math.max(0, intervalMs - since));
+  }
+
+  async function tick() {
+    if (!current) await scan(lastDiscover === null || now() - lastDiscover >= discoverMs);
+    schedule();
+  }
+
   return {
     latest,
     rescan: () => scan(true),
+    start() {
+      if (running) return;
+      running = true;
+      tick();
+    },
     stop() {
+      running = false;
+      clearTimeout(timer);
       clearTimeout(flushTimer);
       flushTimer = null;
+    },
+    // Slower while only the tray is showing. Going faster after a long pause scans at once.
+    setInterval(ms) {
+      intervalMs = ms;
+      schedule();
+    },
+    // For the window regaining focus: a quick look unless one just happened.
+    wake(minAgeMs = 30_000) {
+      if (current || (lastScan !== null && now() - lastScan < minAgeMs)) return current || Promise.resolve();
+      return scan(false);
     },
   };
 }

@@ -88,3 +88,55 @@ test('never runs two scans at once, and queues one more for the clicks in betwee
   assert.equal(world.peak, 1);
   assert.equal(world.inspected.length, 4, 'the first scan and one follow-up');
 });
+
+const until = async (check, ms = 2000) => {
+  const end = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > end) throw new Error('timed out');
+    await new Promise((r) => setTimeout(r, 5));
+  }
+};
+
+test('inspects known repos on a timer and looks for new ones less often', async () => {
+  let time = 0;
+  let discovers = 0;
+  const roots = ['/a'];
+  const { monitor, world } = setup({
+    intervalMs: 10, discoverMs: 1000, now: () => time,
+    discover: async () => { discovers++; return [...roots]; },
+  });
+  monitor.start();
+  await until(() => world.inspected.length === 1);
+  time = 100;
+  roots.push('/new');
+  await until(() => world.inspected.length >= 3);
+  assert.equal(discovers, 1, 'not yet time to look for new repos');
+  assert.deepEqual(monitor.latest().repos.map((r) => r.root), ['/a']);
+  time = 2000;
+  await until(() => monitor.latest().repos.length === 2);
+  assert.equal(discovers, 2);
+  monitor.stop();
+});
+
+test('wakes for a quick look only when the last scan is old enough', async () => {
+  let time = 0;
+  const { monitor, world } = setup({ roots: ['/a'], now: () => time });
+  await monitor.rescan();
+  time = 10_000;
+  await monitor.wake(30_000);
+  assert.equal(world.inspected.length, 1);
+  time = 60_000;
+  await monitor.wake(30_000);
+  assert.equal(world.inspected.length, 2);
+});
+
+test('a shorter interval after a long pause scans at once', async () => {
+  let time = 0;
+  const { monitor, world } = setup({ roots: ['/a'], intervalMs: 60_000, now: () => time });
+  monitor.start();
+  await until(() => world.inspected.length === 1);
+  time = 120_000;
+  monitor.setInterval(30_000);
+  await until(() => world.inspected.length === 2);
+  monitor.stop();
+});
