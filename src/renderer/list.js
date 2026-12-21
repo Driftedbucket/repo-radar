@@ -70,6 +70,9 @@
         onHover(item.repo.id, true);
       });
       row.addEventListener('mouseleave', () => onHover(item.repo.id, false));
+      // Walking the list with the keyboard lights the blip too, as pointing does.
+      line.addEventListener('focus', () => onHover(item.repo.id, true));
+      line.addEventListener('blur', () => onHover(item.repo.id, false));
       return item;
     }
 
