@@ -14,3 +14,13 @@
 - **The unpushed walk is skipped when it can only say 0.** When every local branch tracks a live remote upstream and is not ahead of it, each tip is on a remote and so is everything under it. Most repos are like that, so most scans skip the `rev-list`.
 - **The sweep rests when you look away.** A turning scope costs a share of a core. It stops when the window is hidden, and 3 seconds after the window loses focus; the blips stay lit and still. The delay keeps an alt-tab past it from making it stutter.
 - **Blips spread the same way every time.** A blip's angle comes from a hash of the repo's id, and crowded blips are pushed apart in id order, so a repo keeps its place on the scope between scans and restarts.
+
+## Known gaps
+
+- **Unpushed counts stop at 5000.** A repo whose remote was removed can have its whole history unpushed; the window only needs to know it is a lot.
+- **Submodules are not scanned on their own.** The walk stops at a repo's root, and `git status` is run with `--ignore-submodules=dirty`, because reading the dirt inside a submodule would run git under the submodule's config, which the filter guard has not seen. Uncommitted work inside a submodule is not reported; a submodule moved to another commit is.
+- **Needs git 2.35 or newer**, for `git status --show-stash`. The filter guard's `git config --show-scope` needs 2.26. With an older git every repo shows as unreadable.
+- **OneDrive placeholders can be downloaded.** The walk only lists folders, but `git status` reads a file whose index entry is stale to compare it, and in a OneDrive folder that can fetch a cloud-only file.
+- **A branch made from main and never committed to counts as stale.** Its tip is in main, so it is merged. Delete would remove only the name.
+- **A file under a repo-defined filter may show as changed.** With the repo's own filter driver switched off, git compares the raw file and can see a difference the filter would have hidden. Your global drivers, like git-lfs, are not affected.
+- **The window has only been used on Windows.** On macOS and Linux the scanner, actions and openers are covered by the CI tests, not by daily use.
