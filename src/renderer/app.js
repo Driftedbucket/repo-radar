@@ -5,6 +5,7 @@
   const $ = (id) => document.getElementById(id);
 
   let state = null;
+  const scope = window.createScope($('scope'));
 
   function render() {
     if (!state) return;
