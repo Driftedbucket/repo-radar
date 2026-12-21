@@ -54,6 +54,16 @@ test('the home folder is walked into but is never a repo itself', async (t) => {
   assert.deepEqual(await findRepos([base], { home: path.join(base, 'elsewhere') }), [base]);
 });
 
+test('home is recognised when it is named by another path to the same folder', async (t) => {
+  // On Windows home can arrive as C:\\Users\\RUNNER~1 while the walk sees C:\\Users\\runneradmin.
+  const base = makeTree(['home/.git', 'home/code/shop/.git']);
+  t.after(() => removeTree(base));
+  const alias = path.join(base, 'alias');
+  fs.symlinkSync(path.join(base, 'home'), alias, 'junction');
+  const repos = await findRepos([path.join(base, 'home')], { home: alias });
+  assert.deepEqual(repos, [path.join(base, 'home', 'code', 'shop')]);
+});
+
 test('follows links and junctions without looping', async (t) => {
   const base = makeTree(['real/shop/.git', 'elsewhere/api/.git', 'roots/']);
   t.after(() => removeTree(base));

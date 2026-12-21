@@ -37,7 +37,8 @@ function explain(err, stderr) {
   if (err.killed || err.signal) return 'git took too long';
   const text = redact(stderr || err.message || '');
   if (/dubious ownership/i.test(text)) return 'git refuses this folder: it belongs to another user (safe.directory)';
-  if (/not a git repository/i.test(text)) return 'not a git repository';
+  // Newer git says the second for a .git file that points nowhere.
+  if (/not a git repository|gitfile does not point to a valid repository/i.test(text)) return 'not a git repository';
   const line = text.split(/\r?\n/).find((l) => /^(fatal|error):/.test(l)) || text.split(/\r?\n/).find(Boolean) || 'git failed';
   return line.replace(/^(fatal|error):\s*/, '').trim().slice(0, 160);
 }

@@ -248,10 +248,13 @@ test('git failures become an error state, never a throw', async () => {
   assert.equal((await inspectRepo(base, { git: throwing })).state, 'error');
 });
 
-test('a timeout from the real git is reported as such', async () => {
+test('a timeout from a real process is reported as such', async () => {
   const { createGit } = require('../src/core/git');
+  const { execFile } = require('child_process');
   const { dir } = withRemote(base, 'slow');
-  const r = await inspectRepo(dir, { git: createGit({ timeoutMs: 1 }) });
+  // Real git can answer within a 1 ms timeout on a fast machine, so stand in a process that hangs.
+  const hang = (_bin, _args, options, cb) => execFile(process.execPath, ['-e', 'setTimeout(() => {}, 10000)'], options, cb);
+  const r = await inspectRepo(dir, { git: createGit({ timeoutMs: 200, execFile: hang }) });
   assert.equal(r.state, 'error');
   assert.equal(r.error, 'git took too long');
 });
