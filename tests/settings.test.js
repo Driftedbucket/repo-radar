@@ -51,3 +51,35 @@ test('hands out copies, not its own state', (t) => {
   settings.get().roots.push('/elsewhere');
   assert.deepEqual(settings.get().roots, [dir]);
 });
+
+test('adds and removes roots, and keeps them across restarts', (t) => {
+  const dir = tempDir(t);
+  const file = path.join(dir, 'nested', 'settings.json');
+  const work = path.join(dir, 'work');
+  const settings = createSettings({ file, defaultRoots: [] });
+  assert.deepEqual(settings.addRoot(work + path.sep).roots, [work]);
+  assert.deepEqual(settings.addRoot(work).roots, [work], 'no duplicates');
+  assert.deepEqual(createSettings({ file, defaultRoots: [] }).get().roots, [work]);
+  assert.deepEqual(settings.removeRoot(work).roots, []);
+  assert.deepEqual(createSettings({ file, defaultRoots: [dir] }).get().roots, [], 'an empty list is a choice too');
+});
+
+test('refuses relative roots', (t) => {
+  const settings = createSettings({ file: path.join(tempDir(t), 's.json'), defaultRoots: [] });
+  assert.throws(() => settings.addRoot('code'), /absolute/);
+  assert.throws(() => settings.addRoot(undefined), /absolute/);
+});
+
+test('stale days must be a whole number from 1 to 365', (t) => {
+  const settings = createSettings({ file: path.join(tempDir(t), 's.json'), defaultRoots: [] });
+  assert.equal(settings.setStaleDays('14').staleDays, 14);
+  for (const bad of [0, 366, 2.5, 'soon', -1]) assert.throws(() => settings.setStaleDays(bad), /1 to 365/);
+  assert.equal(settings.get().staleDays, 14);
+});
+
+test('leaves no temp file behind', (t) => {
+  const dir = tempDir(t);
+  const settings = createSettings({ file: path.join(dir, 'settings.json'), defaultRoots: [] });
+  settings.setStaleDays(10);
+  assert.deepEqual(fs.readdirSync(dir), ['settings.json']);
+});

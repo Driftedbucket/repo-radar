@@ -47,9 +47,38 @@ function createSettings({ file, home = os.homedir(), defaultRoots, fsys = fs } =
   }
 
   let current = load();
+  const get = () => ({ ...current, roots: [...current.roots], ignore: [...current.ignore] });
+
+  // Written beside the real file and renamed over it, so a crash mid-write never leaves half a file.
+  function save(next) {
+    fsys.mkdirSync(path.dirname(file), { recursive: true });
+    const temp = `${file}.${process.pid}.tmp`;
+    fsys.writeFileSync(temp, JSON.stringify(next, null, 2) + '\n');
+    fsys.renameSync(temp, file);
+    current = next;
+    return get();
+  }
+
+  const same = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
 
   return {
-    get: () => ({ ...current, roots: [...current.roots], ignore: [...current.ignore] }),
+    get,
+    addRoot(folder) {
+      if (typeof folder !== 'string' || !path.isAbsolute(folder)) throw new Error('A root must be an absolute path.');
+      const root = path.resolve(folder);
+      if (current.roots.some((r) => same(r, root))) return get();
+      return save({ ...current, roots: [...current.roots, root] });
+    },
+    removeRoot(folder) {
+      if (typeof folder !== 'string') throw new Error('A root must be a path.');
+      const root = path.resolve(folder);
+      return save({ ...current, roots: current.roots.filter((r) => !same(r, root)) });
+    },
+    setStaleDays(days) {
+      const n = Number(days);
+      if (!validDays(n)) throw new Error('Stale days must be a whole number from 1 to 365.');
+      return save({ ...current, staleDays: n });
+    },
   };
 }
 
