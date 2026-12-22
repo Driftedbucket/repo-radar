@@ -16,7 +16,7 @@
   "author": "Driftedbucket",
   "repository": "github:Driftedbucket/repo-radar",
   "devDependencies": {
-    "electron": "^45.8.1",
+    "electron": "^45.8.2",
     "electron-builder": "^26.18.0"
   },
   "build": {
